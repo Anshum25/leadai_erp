@@ -1,4 +1,8 @@
-"""Free company data: Overture Maps (companies) + OpenStreetMap (locations)."""
+"""Free company data: Overture Maps (companies) + OpenStreetMap (locations).
+
+Import this only inside a request or background job, after Frappe has picked the site:
+the data folder is per site (sites/<site>/private/leadai).
+"""
 import asyncio, json, math, os, re, threading, time
 from pathlib import Path
 from urllib.parse import urlparse
@@ -8,10 +12,21 @@ import duckdb, httpx, phonenumbers
 from .dedupe import clean_name, merge, tokens
 from .industries import BLOCK, CONSUMER, INDUSTRIES, NOT_B2B
 
-DATA = Path(os.environ.get("LEADAI_DATA") or Path(__file__).parent.parent / "data")
+def _site_folder():
+    try:
+        import frappe
+
+        if getattr(frappe.local, "site", None):
+            return frappe.get_site_path("private", "leadai")
+    except ImportError:
+        pass
+    return Path(__file__).parent / "data"
+
+
+DATA = Path(os.environ.get("LEADAI_DATA") or _site_folder()).resolve()
 CACHE = DATA / "cities"
 CACHE.mkdir(parents=True, exist_ok=True)
-UA = {"User-Agent": "LeadAI-local/0.1"}
+UA = {"User-Agent": "LeadAI-ERPNext/0.1"}
 BUCKET = "https://overturemaps-us-west-2.s3.amazonaws.com"
 CITY_MAX_AGE = 45 * 86400
 _download_lock = threading.Lock()
@@ -110,7 +125,7 @@ def city_file(state, city, g):
     with _download_lock:
         if f.exists() and time.time() - f.stat().st_mtime < CITY_MAX_AGE:
             return f
-        tmp = f.with_suffix(".tmp")
+        tmp = f.with_suffix(f".{os.getpid()}.tmp")  # several workers may download at once
         try:
             c = duckdb.connect()
             c.execute("SET memory_limit='1GB'; SET threads=4; INSTALL httpfs; LOAD httpfs; SET s3_region='us-west-2'")

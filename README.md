@@ -1,72 +1,95 @@
-# LeadAI
+## LeadAI for ERPNext
 
-Find businesses in any Indian city by industry, with phone, email, website, contact person
-and map location. Free to run: no paid APIs and no API keys.
+Find businesses in any Indian city by industry, check their websites for emails, phones and a
+contact person, and turn the ones you tick into ERPNext Leads, without duplicates.
 
-## How it works
+Free to run: company data comes from Overture Maps and OpenStreetMap, contact details from each
+company's own website. No API keys.
 
-1. **Find the city** with OpenStreetMap (Nominatim). Area lists come from Overpass.
-2. **Download every place in the city** from [Overture Maps](https://overturemaps.org) once
-   (about 25 seconds), saved in `data/cities/` for 45 days.
-3. **Filter** by industry (category or words in the name, see `app/industries.py`), area,
-   and block words (clinics, tyre shops, travel agents for business industries).
-4. **Merge duplicates** (`app/dedupe.py`): same business listed twice, products stuffed into
-   names, branches. Sister firms are linked, not merged. Each company gets a fixed ID (`key`).
-5. **Visit each company website** (`app/enrich.py`): home page plus up to 4 contact/about pages,
-   using plain HTTP first and Crawl4AI's browser for JavaScript sites. Respects `robots.txt`.
-   Collects emails, phones and a contact person. Nothing is guessed.
-6. **Check**: does the site really belong to this company, does the email domain receive mail,
-   which phone numbers are published on the site, mobile or landline.
-
-## Run it
-
-Windows: double-click `start.bat` (this PC only) or `start-network.bat` (other devices on the
-same network, no password).
-
-Linux or any server:
+### Install
 
 ```bash
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
-.venv/bin/python -m playwright install --with-deps chromium
-.venv/bin/python run.py            # http://127.0.0.1:8765, this machine only
-.venv/bin/python run.py --lan      # all network interfaces, no password
+cd /home/frappe/frappe-bench
+bench get-app https://github.com/Anshum25/leadai_erp     # or: bench get-app /path/to/leadai_erp
+bench --site <your-site> install-app leadai_erp
+bench --site <your-site> migrate                          # not always needed, safe to run
+bench build --app leadai_erp
+sudo supervisorctl restart all                            # or: bench restart
 ```
 
-Settings (environment variables):
+Searches run in a background worker on the **long** queue, so the bench workers must be running
+(they are in a normal supervisor setup).
 
-| Variable | Meaning | Default |
-|---|---|---|
-| `PORT` | Port. Setting it turns on hosted mode (all interfaces, password required) | 8765 |
-| `LEADAI_PASSWORD` | Login password, 12+ characters. Required in hosted mode | none |
-| `LEADAI_DATA` | Folder for the city and website cache | `./data` |
-| `LEADAI_SITES` | Websites checked at the same time | 20 |
-| `LEADAI_BROWSERS` | Browser pages open at the same time | 3 |
+Optional, for websites that only work with JavaScript (needs about 1.5 GB extra RAM):
 
-`Dockerfile` builds the hosted version (set `PORT` and `LEADAI_PASSWORD`, mount `/data`).
+```bash
+./env/bin/pip install "crawl4ai>=0.7"
+./env/bin/python -m playwright install --with-deps chromium
+```
 
-## API
+then tick **Open JavaScript websites in a browser** in **LeadAI Settings**.
 
-| Method | Path | Purpose |
-|---|---|---|
-| GET | `/api/options` | States with cities, and the industry list |
-| GET | `/api/areas?state=&city=` | Areas in a city |
-| POST | `/api/search` | Start a search. Body: `state`, `city`, `area`, `industry` or `custom`, `radius`, `replaces`. Returns `{id}` |
-| GET | `/api/search/{id}?since=-1` | Progress and rows. `since` = value of `done` from the last call, to get only changed rows |
-| GET | `/api/search/{id}/export` | Excel file |
-| GET | `/healthz` | Health check, never needs a password |
+### Use
 
-Each row includes `key` (stable company ID), `name`, `also_known_as`, `products`, `locations`,
-`related`, `phones`, `phone_info` (type, on_site, listings, shared), `emails`, `email_ok`,
-`website`, `site_status`, `contact`, `contact_role`, `contact_source`, `address`, `lat`, `lon`,
-`map`, `category`, `confidence`.
+1. Open **LeadAI Search** (`/app/leadai-search`, or **Find with LeadAI** on the Lead list).
+2. Choose state, city, area (optional) and industry, or type your own words. Press **Find**.
+3. Companies appear in about 30 seconds the first time a city is searched (a few seconds after
+   that). Emails and contact names fill in while websites are checked.
+4. Tick companies and press **Create Leads**.
 
-Two searches run at once, five more wait, more get HTTP 429.
+Existing Leads are matched by LeadAI company ID, website, phone (last 10 digits) and email.
+A match only gets its empty fields filled; nothing a salesperson typed is overwritten.
 
-## Data sources and licences
+On a Lead, **LeadAI → Log call result** records whether the number worked.
 
-- Places: Overture Maps Foundation (CDLA Permissive 2.0, with some sources under Apache 2.0 or CC0)
+### What it adds
+
+| Item | Purpose |
+|---|---|
+| Page **LeadAI Search** | Search, map, filters, tick and create Leads |
+| DocType **LeadAI Company** | Every company found, merged across searches (one row per company) |
+| DocType **LeadAI Search** | Each search and its progress |
+| DocType **LeadAI Search Result** | Which companies a search found |
+| Single **LeadAI Settings** | Websites checked at once, browser on/off, Lead Source, country |
+| Custom fields on **Lead** | Section "LeadAI": company ID, products, phone type, map, call result and more |
+| Lead Source **LeadAI** | Set on every Lead it creates |
+
+Data files (city downloads, website cache) are kept in `sites/<site>/private/leadai`. They are
+not part of backups and can be deleted at any time; they are rebuilt when needed.
+
+Roles: Sales User and Sales Manager can search and create Leads. System Manager can change
+settings.
+
+### Uninstall
+
+```bash
+bench --site <your-site> uninstall-app leadai_erp
+```
+
+The LeadAI custom fields on Lead are removed. Leads that were created stay.
+
+### How searching works
+
+1. Find the city with OpenStreetMap (Nominatim); area list from Overpass.
+2. Download every place in the city from Overture Maps once (kept 45 days).
+3. Keep companies of the chosen industry (category or words in the name), drop wrong ones
+   (clinics, tyre shops, travel agents for business industries).
+4. Merge duplicate listings, pull product lists out of names, link sister firms.
+5. Visit each company website (home plus up to 4 contact/about pages, respecting robots.txt)
+   for emails, phones and a contact person. Nothing is guessed.
+6. Check the site belongs to the company, the email domain receives mail, and which phone
+   numbers are published on the site.
+
+### Data sources and licences
+
+- Places: Overture Maps Foundation (CDLA Permissive 2.0, some sources Apache 2.0 or CC0)
 - Areas, geocoding and map tiles: © OpenStreetMap contributors (ODbL)
-- State and city list (`app/india.json`): [countries-states-cities-database](https://github.com/dr5hn/countries-states-cities-database) (ODbL)
+- State and city list: [countries-states-cities-database](https://github.com/dr5hn/countries-states-cities-database) (ODbL)
+
+OpenStreetMap's free servers ask for light use: LeadAI looks each city up once and keeps the result.
 
 Before using contact data for marketing in India, check the DPDP Act and TRAI's NCPR (DND) rules.
+
+### License
+
+MIT

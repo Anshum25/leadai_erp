@@ -1,0 +1,25 @@
+[project]
+name = "leadai_erp"
+authors = [
+    { name = "Anshum25", email = "anshum25@users.noreply.github.com"}
+]
+description = "Find businesses in any Indian city by industry and turn them into ERPNext Leads"
+requires-python = ">=3.10"
+readme = "README.md"
+dynamic = ["version"]
+dependencies = [
+    # duckdb, httpx, phonenumbers and openpyxl come with Frappe; use its versions.
+    "dnspython>=2.6",
+]
+
+[project.optional-dependencies]
+# Opens JavaScript-only websites in a headless browser. Heavy (Chromium, ~1.5 GB RAM).
+browser = ["crawl4ai>=0.7"]
+
+[build-system]
+requires = ["flit_core >=3.4,<4"]
+build-backend = "flit_core.buildapi"
+
+[tool.bench.frappe-dependencies]
+frappe = ">=15.0.0"
+erpnext = ">=15.0.0"

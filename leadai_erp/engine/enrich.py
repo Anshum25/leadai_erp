@@ -12,7 +12,7 @@ import dns.asyncresolver, dns.exception, dns.resolver, httpx
 from .dedupe import phone_type
 from .places import DATA, FREEMAIL, fmt_phone, host_of, own_site
 
-UA = "Mozilla/5.0 (compatible; LeadAI-local/0.1)"
+UA = "Mozilla/5.0 (compatible; LeadAI-ERPNext/0.1)"
 SITE_MAX_AGE = 30 * 86400
 MAX_BYTES = 2_000_000
 EMAIL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._%+-]{0,63}@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,10}\b")
@@ -45,7 +45,7 @@ PLACEHOLDER = re.compile(r"\b(john|jane|alex|david|michael|robert|sarah|emily|ja
                          r"(doe|smith|johnson|williams|brown|jones|miller|davis|wilson|parker|taylor|martin|lee)\b", re.I)
 TESTIMONIAL = re.compile(r"testimonial|clients? says?|customers? says?|what (our )?(clients|customers|people)|happy (clients|customers)|reviews|yours (faithfully|sincerely)|[⭐★]", re.I)
 
-_db = sqlite3.connect(DATA / "sites.sqlite", check_same_thread=False)
+_db = sqlite3.connect(DATA / "sites.sqlite", check_same_thread=False, timeout=30)  # shared by workers
 _db.execute("CREATE TABLE IF NOT EXISTS page_cache(url TEXT PRIMARY KEY, at REAL, pages BLOB)")
 
 
@@ -129,9 +129,12 @@ class Enricher:
             return None, url
 
     async def render(self, url):
-        if not await public_host(urlparse(url).hostname or ""):
+        if os.environ.get("LEADAI_BROWSER") != "1" or not await public_host(urlparse(url).hostname or ""):
             return None
-        from crawl4ai import AsyncWebCrawler, BrowserConfig, CacheMode, CrawlerRunConfig
+        try:
+            from crawl4ai import AsyncWebCrawler, BrowserConfig, CacheMode, CrawlerRunConfig
+        except ImportError:  # optional extra not installed: skip JavaScript-only sites
+            return None
         async with self.bsem:
             try:
                 async with self.blk:
@@ -155,7 +158,7 @@ class Enricher:
         rp = RobotFileParser()
         robots, _ = await self.safe_get(base + "/robots.txt")
         rp.parse((robots or "").splitlines() if "<html" not in (robots or "").lower() else [])
-        if not rp.can_fetch("LeadAI-local", site):
+        if not rp.can_fetch("LeadAI-ERPNext", site):
             return []
         h, url = await self.safe_get(site)
         if h is None and site.startswith("http://"):
@@ -178,7 +181,7 @@ class Enricher:
             rank = min((w for k, w in WANTED if k in hay), default=None)
             if rank is not None and u.rstrip("/") != url.rstrip("/") and len(p.path) < 120:
                 links[u] = min(rank, links.get(u, 9))
-        todo = [u for u in sorted(links, key=links.get) if rp.can_fetch("LeadAI-local", u)][:4]
+        todo = [u for u in sorted(links, key=links.get) if rp.can_fetch("LeadAI-ERPNext", u)][:4]
 
         async def one(u):
             return (await self.render(u), u) if js else await self.safe_get(u)

@@ -1,0 +1,88 @@
+{
+ "actions": [],
+ "creation": "2026-12-09 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "search_section",
+  "websites_at_once",
+  "use_browser",
+  "leads_section",
+  "lead_source",
+  "country",
+  "data_folder"
+ ],
+ "fields": [
+  {
+   "fieldname": "search_section",
+   "fieldtype": "Section Break",
+   "label": "Search"
+  },
+  {
+   "default": "8",
+   "description": "Lower this on small servers. 8 is fine for 4 GB RAM.",
+   "fieldname": "websites_at_once",
+   "fieldtype": "Int",
+   "label": "Websites checked at the same time",
+   "non_negative": 1
+  },
+  {
+   "default": "0",
+   "description": "Needs the optional crawl4ai package and Chromium (about 1.5 GB RAM). Off: those sites are skipped.",
+   "fieldname": "use_browser",
+   "fieldtype": "Check",
+   "label": "Open JavaScript websites in a browser"
+  },
+  {
+   "fieldname": "leads_section",
+   "fieldtype": "Section Break",
+   "label": "Leads"
+  },
+  {
+   "default": "LeadAI",
+   "fieldname": "lead_source",
+   "fieldtype": "Link",
+   "label": "Lead Source",
+   "options": "Lead Source"
+  },
+  {
+   "default": "India",
+   "fieldname": "country",
+   "fieldtype": "Link",
+   "label": "Country",
+   "options": "Country"
+  },
+  {
+   "description": "City downloads and website cache. Safe to delete; it is rebuilt.",
+   "fieldname": "data_folder",
+   "fieldtype": "Data",
+   "label": "Data folder",
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-12-09 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "LeadAI",
+ "name": "LeadAI Settings",
+ "naming_rule": "",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}
