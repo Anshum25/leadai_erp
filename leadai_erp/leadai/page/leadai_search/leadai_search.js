@@ -12,6 +12,8 @@ const esc = (s) =>
 	String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const href = (u) => (/^https?:\/\//i.test(u || "") ? esc(u) : "#");
 const NOTE = { unreachable: __("Website not opening"), mismatch: __("May not be this company's site") };
+const TRUST = ["Closed", "Found", "Likely", "Verified", "Confirmed"];
+const TRUST_CLASS = { Closed: "bad", Found: "", Likely: "warn", Verified: "ok", Confirmed: "ok strong" };
 
 class LeadAISearch {
 	constructor(page) {
@@ -37,11 +39,19 @@ class LeadAISearch {
 					<label><input type="checkbox" data-f="fp">${__("Has phone")}</label>
 					<label><input type="checkbox" data-f="fc">${__("Has contact person")}</label>
 					<label><input type="checkbox" data-f="fn">${__("Not in ERPNext yet")}</label>
+					<select class="form-control input-xs" data-f="ft" style="max-width:170px">
+						<option value="">${__("Any trust level")}</option>
+						<option value="Likely">${__("Likely or better")}</option>
+						<option value="Verified">${__("Verified or better")}</option>
+						<option value="Confirmed">${__("Confirmed only")}</option>
+					</select>
+					<label><input type="checkbox" data-f="fx" checked>${__("Hide closed")}</label>
+					<label><input type="checkbox" data-f="fr">${__("Hide register-only")}</label>
 					<span class="la-count text-muted"></span>
 				</div>
 				<div class="la-map"></div>
 				<div class="la-wrap"><table>
-					<thead><tr><th><input type="checkbox" data-f="all" title="${__("Tick all shown")}"></th><th>${__("Company")}</th><th>${__("Contact person")}</th><th>${__("Phone")}</th><th>${__("Email")}</th><th>${__("Website")}</th><th>${__("Address")}</th></tr></thead>
+					<thead><tr><th><input type="checkbox" data-f="all" title="${__("Tick all shown")}"></th><th>${__("Company")}</th><th>${__("Trust")}</th><th>${__("Contact person")}</th><th>${__("Phone")}</th><th>${__("Email")}</th><th>${__("Website")}</th><th>${__("Address")}</th></tr></thead>
 					<tbody></tbody>
 				</table></div>
 				<button class="btn btn-default btn-sm la-more">${__("Show more")}</button>
@@ -50,6 +60,7 @@ class LeadAISearch {
 
 		page.set_primary_action(__("Find"), () => this.find(), "search");
 		this.leadBtn = page.set_secondary_action(__("Create Leads"), () => this.createLeads());
+		page.add_inner_button(__("Check again"), () => this.recheck());
 		page.add_menu_item(__("Download CSV"), () => this.csv());
 		page.add_menu_item(__("Stop search"), () => this.stop());
 		page.add_menu_item(__("Past searches"), () => frappe.set_route("List", "LeadAI Search"));
@@ -58,7 +69,7 @@ class LeadAISearch {
 
 		this.f("state").on("change", () => this.loadCities());
 		this.f("city").on("change", () => this.loadAreas());
-		for (const k of ["q", "fe", "fp", "fc", "fn"]) this.f(k).on("input change", () => { this.shown = 100; this.draw(); this.pins(); });
+		for (const k of ["q", "fe", "fp", "fc", "fn", "ft", "fx", "fr"]) this.f(k).on("input change", () => { this.shown = 100; this.draw(); this.pins(); });
 		this.f("all").on("change", (e) => {
 			for (const r of this.filtered().slice(0, this.shown)) e.target.checked ? this.ticked.add(r.company) : this.ticked.delete(r.company);
 			this.draw();
@@ -77,6 +88,13 @@ class LeadAISearch {
 	say(text, err) { this.$.find(".la-status").text(text).toggleClass("err", !!err); }
 	fill($el, list, first) {
 		$el.html((first !== undefined ? `<option value="">${esc(first)}</option>` : "") + list.map((x) => `<option>${esc(x)}</option>`).join(""));
+	}
+	fillAreas(list, first) {
+		const estates = list.filter((a) => a.estate), places = list.filter((a) => !a.estate);
+		const opts = (l) => l.map((a) => `<option>${esc(a.label)}</option>`).join("");
+		this.f("area").html(`<option value="">${esc(first)}</option>`
+			+ (estates.length ? `<optgroup label="${__("Industrial estates")}">${opts(estates)}</optgroup>` : "")
+			+ (places.length ? `<optgroup label="${__("Localities")}">${opts(places)}</optgroup>` : ""));
 	}
 	call(method, args) {
 		return frappe.call({ method: API + method, args }).then((r) => r.message);
@@ -103,7 +121,7 @@ class LeadAISearch {
 		try { list = await frappe.call({ method: API + "get_areas", args: { state, city }, freeze: false }).then((r) => r.message || []); }
 		catch (e) { label = __("Whole city (areas unavailable)"); }
 		if (state === this.f("state").val() && city === this.f("city").val()) {
-			this.fill(this.f("area"), list, label);
+			this.fillAreas(list, label);
 			if (pick) this.f("area").val(pick);
 		}
 	}
@@ -121,7 +139,7 @@ class LeadAISearch {
 		localStorage.setItem("leadai_last_search", name);
 		this.rows = []; this.ticked.clear(); this.shown = 100;
 		this.$.find(".la-res").prop("hidden", true);
-		let since = -1;
+		let since = -1, sawSizes = false;
 		try {
 			while (me === this.run) {
 				const d = await this.call("get_progress", { search: name, since });
@@ -141,13 +159,21 @@ class LeadAISearch {
 				}
 				if (d.status === "Queued") this.say(__("Waiting for a free worker…"));
 				else if (d.status === "Finding") this.say(__("Finding companies. The first search in a city takes about 30 seconds."));
-				else if (d.status === "Checking websites") this.say(__("Found {0} companies. Checking websites for emails and contact names: {1} of {2}.", [d.total, d.done, d.total]));
+				else if (d.status === "Checking websites") this.say(__("Found {0} companies. Checking websites for emails, contact names and company size: {1} of {2}.", [d.total, d.done, d.total]));
+				else if (d.status === "Measuring buildings" && (sawSizes = true)) this.say(__("Websites checked. Estimating company size from building outlines (the first time for a city takes a few minutes)…"));
 				else {
+					if (d.status === "Done" && sawSizes) {  // building sizes were added after the websites: load them
+						const all = await this.call("get_progress", { search: name, since: -1 });
+						for (const r of all.rows) this.rows[r.i] = r;
+						this.draw();
+					}
 					const n = (k) => this.rows.filter(k).length;
 					this.say(this.rows.length
 						? __("{0} companies: {1} with phone, {2} with email, {3} with website, {4} with contact person, {5} already in ERPNext.",
 							[this.rows.length, n((r) => r.phones.length), n((r) => r.emails.length), n((r) => r.website), n((r) => r.contact), n((r) => r.lead)])
+							+ " " + __("{0} Verified or Confirmed, {1} closed.", [n((r) => ["Verified", "Confirmed"].includes(r.trust)), n((r) => r.trust === "Closed")])
 							+ (d.status === "Stopped" ? " " + __("(stopped)") : "")
+							+ (d.note ? " " + d.note : "")
 						: __("No companies found. Try the whole city or a different industry word."));
 					break;
 				}
@@ -165,7 +191,9 @@ class LeadAISearch {
 	filtered() {
 		const q = (this.f("q").val() || "").trim().toLowerCase();
 		const fe = this.f("fe").prop("checked"), fp = this.f("fp").prop("checked"), fc = this.f("fc").prop("checked"), fn = this.f("fn").prop("checked");
+		const ft = TRUST.indexOf(this.f("ft").val()), fx = this.f("fx").prop("checked"), fr = this.f("fr").prop("checked");
 		return this.rows.filter((r) => r && (!fe || r.emails.length) && (!fp || r.phones.length) && (!fc || r.contact) && (!fn || !r.lead)
+			&& (ft < 0 || TRUST.indexOf(r.trust) >= ft) && (!fx || r.trust !== "Closed") && (!fr || !r.registered_only)
 			&& (!q || [r.name, r.contact, r.address, r.category, ...r.emails, ...r.phones, ...r.also_known_as, ...r.products, ...r.related].join(" ").toLowerCase().includes(q)));
 	}
 
@@ -175,6 +203,8 @@ class LeadAISearch {
 			i.on_site ? `<span class="tag ok">${__("On website")}</span>` : "",
 			i.listings > 1 ? `<span class="tag">${__("{0} listings", [i.listings])}</span>` : "",
 			i.shared ? `<span class="tag warn">${__("Shared by many businesses")}</span>` : "",
+			i.call === "Connected - right company" ? `<span class="tag ok strong">${__("Call: right company")}</span>`
+				: i.call ? `<span class="tag bad">${__("Call: {0}", [__(i.call)])}</span>` : "",
 		].join(" ");
 		return `<div class="ph"><a href="tel:${esc(p.replace(/\s/g, ""))}">${esc(p)}</a> ${tags}</div>`;
 	}
@@ -189,10 +219,15 @@ class LeadAISearch {
 			r.locations.length && __("+{0} more location(s)", [r.locations.length]) + ": " + r.locations.map((l) =>
 				`<a href="${href(l.map)}" target="_blank" rel="noopener noreferrer">${esc(l.label || (l.address || "").split(",").slice(0, 2).join(",") || __("map"))}</a>`).join("; "),
 			r.related.length && __("Related: {0}", [r.related.map(esc).join("; ")]),
+			this.facts(r),
+			r.mca_cin && __("Register: {0}, {1}{2}", [esc(r.mca_status || "?"), esc(r.mca_cin), r.mca_paid_capital ? ", " + __("paid-up {0}", [esc(r.mca_paid_capital)]) : ""]),
+			r.registered_only && `<span class="tag">${__("Only in government register: no phone or map location yet")}</span>`,
+			(r.sources || r.listing_updated) && __("Listed by {0}", [esc(r.sources || "?")]) + (r.listing_updated ? " · " + __("listing updated {0}", [esc(r.listing_updated.slice(0, 7))]) : ""),
 		].filter(Boolean).map((x) => `<small>${x}</small>`).join("");
 		return `<tr>
 <td><input type="checkbox" data-c="${esc(r.company)}" ${this.ticked.has(r.company) ? "checked" : ""}></td>
 <td><a href="/app/leadai-company/${encodeURIComponent(r.company)}"><strong>${esc(r.name)}</strong></a><small>${esc(r.category)}</small>${extra}</td>
+<td>${this.trustHtml(r)}</td>
 <td>${r.contact ? `${esc(r.contact)}<small>${esc(r.contact_role)} · <a href="${href(r.contact_source)}" target="_blank" rel="noopener noreferrer">${__("source")}</a></small>` : wait || "–"}</td>
 <td>${r.phones.map((p) => this.phoneHtml(p, r.phone_info[p] || {})).join("") || "–"}</td>
 <td>${r.emails.map((e) => `<a href="mailto:${esc(e)}">${esc(e)}</a>`).join("<br>") || wait || "–"}</td>
@@ -200,11 +235,50 @@ class LeadAISearch {
 <td>${esc(r.address)} <a href="${href(r.map)}" target="_blank" rel="noopener noreferrer">${__("Map")}</a></td></tr>`;
 	}
 
+	facts(r) {
+		const src = (s) => (/^https?:/i.test(s || "") ? ` <a href="${href(s)}" target="_blank" rel="noopener noreferrer">${__("source")}</a>` : s ? ` (${esc(s)})` : "");
+		const parts = [
+			r.established && __("Est. {0}", [esc(r.established)]) + src(r.established_source),
+			r.employees && __("{0} employees", [esc(r.employees)]) + src(r.employees_source),
+			r.turnover && __("Turnover {0}", [esc(r.turnover)]) + src(r.turnover_source),
+			r.size_estimate && r.size_estimate !== "Shared building" && __("{0} building (~{1} m², estimate)", [__(r.size_estimate), (r.building_m2 || 0).toLocaleString()]),
+		].filter(Boolean);
+		return parts.length ? parts.join(" · ") : "";
+	}
+
+	trustHtml(r) {
+		const t = r.trust || "Found";
+		const why = [...(r.trust_reasons || []), ...(r.warnings || []).map((w) => "⚠ " + w)].join("\n");
+		return `<span class="tag ${TRUST_CLASS[t] || ""}" title="${esc(why)}">${__(t)}</span>`
+			+ (r.warnings || []).map((w) => `<small class="text-warning">${esc(w)}</small>`).join("")
+			+ (r.last_checked ? `<small>${__("Checked {0}", [esc(r.last_checked.slice(0, 10))])}</small>` : "");
+	}
+
+	async recheck() {
+		const companies = [...this.ticked];
+		if (!companies.length) { frappe.msgprint(__("Tick the companies to check again first.")); return; }
+		const n = await this.call("recheck", { companies });
+		frappe.show_alert({ message: __("Checking {0} companies again. Rows update when done.", [n]), indicator: "blue" });
+		const before = Object.fromEntries(this.rows.filter((r) => r && this.ticked.has(r.company)).map((r) => [r.company, r.last_checked]));
+		const me = this.run;
+		for (let i = 0; i < 120 && me === this.run; i++) {
+			await new Promise((res) => setTimeout(res, 4000));
+			const fresh = await this.call("get_companies", { companies });
+			let changed = 0;
+			for (const f of fresh) {
+				const r = this.rows.find((x) => x && x.company === f.company);
+				if (r && f.last_checked !== before[f.company]) { Object.assign(r, f, { checked: true }); changed++; }
+			}
+			if (changed) { this.draw(); this.pins(); }
+			if (changed >= fresh.length) break;
+		}
+	}
+
 	draw() {
 		const f = this.filtered();
 		this.$.find(".la-count").text(__("{0} of {1} companies", [f.length, this.rows.filter(Boolean).length]));
 		this.$.find("tbody").html(f.slice(0, this.shown).map((r) => this.rowHtml(r)).join("")
-			|| `<tr><td colspan="7">${__("No companies match these filters.")}</td></tr>`);
+			|| `<tr><td colspan="8">${__("No companies match these filters.")}</td></tr>`);
 		this.$.find(".la-more").prop("hidden", f.length <= this.shown);
 		this.updateLeadBtn();
 	}
@@ -273,12 +347,15 @@ class LeadAISearch {
 	csv() {
 		const f = this.filtered();
 		if (!f.length) return;
-		const data = [["Company", "Contact person", "Role", "Phones", "Phone types", "Emails", "Website", "Address", "Latitude", "Longitude",
-			"Products", "Also listed as", "Related", "Category", "Lead"]];
+		const data = [["Company", "Trust", "Why", "Warnings", "Contact person", "Role", "Phones", "Phone types", "Emails", "Website", "Address",
+			"Latitude", "Longitude", "Established", "Employees", "Turnover", "Size estimate", "Building m2", "CIN", "Register status",
+			"Paid-up capital", "Listed by", "Listing updated", "Last checked", "Products", "Also listed as", "Related", "Category", "Lead"]];
 		for (const r of f) {
-			data.push([r.name, r.contact, r.contact_role, r.phones.join(", "), r.phones.map((p) => (r.phone_info[p] || {}).type || "").join(", "),
-				r.emails.join(", "), r.website, r.address, r.lat, r.lon, r.products.join("; "), r.also_known_as.join("; "),
-				r.related.join("; "), r.category, r.lead]
+			data.push([r.name, r.trust, (r.trust_reasons || []).join("; "), (r.warnings || []).join("; "), r.contact, r.contact_role,
+				r.phones.join(", "), r.phones.map((p) => (r.phone_info[p] || {}).type || "").join(", "),
+				r.emails.join(", "), r.website, r.address, r.lat, r.lon, r.established, r.employees, r.turnover, r.size_estimate,
+				r.building_m2, r.mca_cin, r.mca_status, r.mca_paid_capital, r.sources, r.listing_updated, r.last_checked,
+				r.products.join("; "), r.also_known_as.join("; "), r.related.join("; "), r.category, r.lead]
 				.map((v) => (/^[=+\-@]/.test(String(v ?? "")) ? "'" + v : v ?? "")));
 		}
 		frappe.tools.downloadify(data, null, "leadai-" + (this.f("city").val() || "search"));

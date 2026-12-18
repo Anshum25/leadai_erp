@@ -139,6 +139,7 @@ def merge(items, km, city_phone_names):
                                     -(len(items[i]["phones"]) + len(items[i]["emails"])), -items[i]["confidence"]))
         c = dict(items[members[0]])
         c["also_known_as"], c["products"], c["locations"] = [], list(c["products"]), []
+        c["sources"] = list(c.get("sources", []))
         c["listings"] = len(members)
         seen_by = {}
         for i in members:
@@ -152,6 +153,9 @@ def merge(items, km, city_phone_names):
             c["phones"] += [p for p in o["phones"] if p not in c["phones"]]
             c["emails"] += [e for e in o["emails"] if e not in c["emails"]]
             c["products"] += [p for p in o["products"] if p not in c["products"]]
+            c["sources"] += [x for x in o.get("sources", []) if x not in c["sources"]]
+            if (o.get("listing_updated") or "") > (c.get("listing_updated") or ""):
+                c["listing_updated"] = o["listing_updated"]
             c["shared"] |= o["shared"]
             if not c["website"]:
                 c["website"], c["website_guessed"], c["site_status"] = o["website"], o["website_guessed"], o["site_status"]

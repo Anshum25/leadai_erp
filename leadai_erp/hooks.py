@@ -15,3 +15,5 @@ doctype_list_js = {"Lead": "public/js/lead_list.js"}
 after_install = "leadai_erp.install.after_install"
 after_migrate = "leadai_erp.install.after_install"
 before_uninstall = "leadai_erp.install.before_uninstall"
+
+doc_events = {"Lead": {"on_update": "leadai_erp.leadai.calls.on_lead_update"}}

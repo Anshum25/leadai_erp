@@ -1,7 +1,7 @@
 {
  "actions": [],
  "autoname": "hash",
- "creation": "2026-12-09 12:00:00.000000",
+ "creation": "2026-12-18 12:00:00.000000",
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
@@ -13,6 +13,36 @@
   "city",
   "state",
   "confidence",
+  "trust_section",
+  "trust",
+  "trust_reasons",
+  "warnings",
+  "column_break_t",
+  "sources",
+  "listing_updated",
+  "registered_only",
+  "size_section",
+  "established",
+  "established_source",
+  "employees",
+  "employees_source",
+  "column_break_s",
+  "turnover",
+  "turnover_source",
+  "domain_since",
+  "building_m2",
+  "size_estimate",
+  "mca_section",
+  "mca_cin",
+  "mca_name",
+  "mca_status",
+  "mca_class",
+  "column_break_m",
+  "mca_registered",
+  "mca_paid_capital",
+  "mca_authorised_capital",
+  "mca_industry",
+  "mca_address",
   "names_section",
   "other_script_name",
   "also_known_as",
@@ -94,6 +124,184 @@
    "fieldname": "confidence",
    "fieldtype": "Int",
    "label": "Listing confidence %"
+  },
+  {
+   "fieldname": "trust_section",
+   "fieldtype": "Section Break",
+   "label": "Trust"
+  },
+  {
+   "default": "Found",
+   "fieldname": "trust",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Trust",
+   "options": "Found\nLikely\nVerified\nConfirmed\nClosed",
+   "read_only": 1
+  },
+  {
+   "fieldname": "trust_reasons",
+   "fieldtype": "Small Text",
+   "label": "Why",
+   "read_only": 1
+  },
+  {
+   "fieldname": "warnings",
+   "fieldtype": "Small Text",
+   "label": "Warnings",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_t",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "sources",
+   "fieldtype": "Data",
+   "label": "Listed by",
+   "read_only": 1
+  },
+  {
+   "fieldname": "listing_updated",
+   "fieldtype": "Date",
+   "label": "Listing last updated",
+   "read_only": 1
+  },
+  {
+   "description": "Registered company of this industry that no map lists. No phone or location yet.",
+   "fieldname": "registered_only",
+   "fieldtype": "Check",
+   "label": "Only in the government register",
+   "read_only": 1
+  },
+  {
+   "fieldname": "size_section",
+   "fieldtype": "Section Break",
+   "label": "Company size"
+  },
+  {
+   "fieldname": "established",
+   "fieldtype": "Data",
+   "label": "Established"
+  },
+  {
+   "fieldname": "established_source",
+   "fieldtype": "Data",
+   "label": "Established from",
+   "length": 1000
+  },
+  {
+   "fieldname": "employees",
+   "fieldtype": "Data",
+   "label": "Employees"
+  },
+  {
+   "fieldname": "employees_source",
+   "fieldtype": "Data",
+   "label": "Employees from",
+   "length": 1000
+  },
+  {
+   "fieldname": "column_break_s",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "turnover",
+   "fieldtype": "Data",
+   "label": "Turnover"
+  },
+  {
+   "fieldname": "turnover_source",
+   "fieldtype": "Data",
+   "label": "Turnover from",
+   "length": 1000
+  },
+  {
+   "fieldname": "domain_since",
+   "fieldtype": "Date",
+   "label": "Website domain registered",
+   "read_only": 1
+  },
+  {
+   "fieldname": "building_m2",
+   "fieldtype": "Int",
+   "label": "Building area (m\u00b2, estimate)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "size_estimate",
+   "fieldtype": "Data",
+   "label": "Size estimate",
+   "read_only": 1
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "mca_section",
+   "fieldtype": "Section Break",
+   "label": "Government register (MCA)"
+  },
+  {
+   "fieldname": "mca_cin",
+   "fieldtype": "Data",
+   "label": "CIN",
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "mca_name",
+   "fieldtype": "Data",
+   "label": "Registered name",
+   "length": 255,
+   "read_only": 1
+  },
+  {
+   "fieldname": "mca_status",
+   "fieldtype": "Data",
+   "in_standard_filter": 1,
+   "label": "Status",
+   "read_only": 1
+  },
+  {
+   "fieldname": "mca_class",
+   "fieldtype": "Data",
+   "label": "Class",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_m",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "mca_registered",
+   "fieldtype": "Date",
+   "label": "Registered on",
+   "read_only": 1
+  },
+  {
+   "fieldname": "mca_paid_capital",
+   "fieldtype": "Data",
+   "label": "Paid-up capital",
+   "read_only": 1
+  },
+  {
+   "fieldname": "mca_authorised_capital",
+   "fieldtype": "Data",
+   "label": "Authorised capital",
+   "read_only": 1
+  },
+  {
+   "fieldname": "mca_industry",
+   "fieldtype": "Data",
+   "label": "Industry (register)",
+   "length": 255,
+   "read_only": 1
+  },
+  {
+   "fieldname": "mca_address",
+   "fieldtype": "Small Text",
+   "label": "Registered office",
+   "read_only": 1
   },
   {
    "collapsible": 1,
@@ -246,7 +454,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-09 12:00:00.000000",
+ "modified": "2026-12-18 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "LeadAI",
  "name": "LeadAI Company",

@@ -12,7 +12,10 @@ BACKGROUND_FROM = 50  # create Leads in the background from this many companies
 COMPANY_FIELDS = ["name", "company_key", "company_name", "other_script_name", "category", "products", "also_known_as",
 				  "related", "phones", "phone_info", "emails", "email_ok", "email_source", "website", "site_status",
 				  "contact_person", "contact_role", "contact_source", "address", "latitude", "longitude", "map_url",
-				  "confidence", "locations", "listings", "lead"]
+				  "confidence", "locations", "listings", "lead", "trust", "trust_reasons", "warnings", "sources",
+				  "listing_updated", "registered_only", "established", "established_source", "employees", "employees_source",
+				  "turnover", "turnover_source", "domain_since", "building_m2", "size_estimate", "mca_cin", "mca_status",
+				  "mca_registered", "mca_paid_capital", "mca_class", "mca_industry", "last_checked", "city", "state"]
 
 
 def india():
@@ -43,7 +46,7 @@ def get_areas(state, city):
 	from leadai_erp.engine import places
 
 	try:
-		return [a["name"] for a in asyncio.run(places.list_areas(state, city))]
+		return [{"label": a["label"], "estate": bool(a.get("estate"))} for a in asyncio.run(places.list_areas(state, city))]
 	except Exception as e:
 		frappe.log_error(title=_("LeadAI: area list failed"), message=frappe.get_traceback())
 		frappe.throw(_("The area list is not available right now: {0}").format(e))
@@ -99,7 +102,14 @@ def company_row(c):
 		"site_status": c.site_status, "contact": c.contact_person, "contact_role": c.contact_role,
 		"contact_source": c.contact_source, "address": c.address, "lat": c.latitude, "lon": c.longitude,
 		"map": c.map_url, "confidence": c.confidence, "locations": parsed(c.locations, []), "listings": c.listings,
-		"lead": c.lead,
+		"lead": c.lead, "trust": c.trust, "trust_reasons": lines(c.trust_reasons), "warnings": lines(c.warnings),
+		"sources": c.sources, "listing_updated": str(c.listing_updated or "") or None, "registered_only": c.registered_only,
+		"established": c.established, "established_source": c.established_source, "employees": c.employees,
+		"employees_source": c.employees_source, "turnover": c.turnover, "turnover_source": c.turnover_source,
+		"domain_since": str(c.domain_since or "") or None, "building_m2": c.building_m2, "size_estimate": c.size_estimate,
+		"mca_cin": c.mca_cin, "mca_status": c.mca_status, "mca_registered": str(c.mca_registered or "") or None,
+		"mca_paid_capital": c.mca_paid_capital, "mca_class": c.mca_class, "mca_industry": c.mca_industry,
+		"last_checked": str(c.last_checked or "")[:16] or None,
 	}
 
 
@@ -124,7 +134,7 @@ def get_progress(search, since=-1):
 		if r.company in companies:
 			rows.append({"i": r.position - 1, "checked": r.done_seq > 0, **company_row(companies[r.company])})
 	return {
-		"status": doc.status, "error": doc.error, "total": doc.total, "done": doc.done, "took": doc.took,
+		"status": doc.status, "error": doc.error, "note": doc.note, "total": doc.total, "done": doc.done, "took": doc.took,
 		"since": max([since, *[r.done_seq for r in results]]), "rows": rows,
 		"search": {"state": doc.state, "city": doc.city, "area": doc.area, "industry": doc.industry,
 				   "custom_words": doc.custom_words},
@@ -144,3 +154,41 @@ def create_leads(companies, industry=None):
 					   user=frappe.session.user)
 		return {"queued": True, "count": len(companies)}
 	return create(companies, industry)
+
+
+@frappe.whitelist()
+def get_companies(companies):
+	"""Fresh rows for these companies (after Check again)."""
+	names = [c for c in as_list(companies) if frappe.has_permission("LeadAI Company", "read", c)]
+	return [company_row(c) for c in frappe.get_all("LeadAI Company", {"name": ["in", names]}, COMPANY_FIELDS,
+												   limit_page_length=0)] if names else []
+
+
+@frappe.whitelist()
+def recheck(companies):
+	"""Read these companies' websites again now and redo every check, in the background."""
+	frappe.has_permission("LeadAI Company", "write", throw=True)
+	names = [c for c in as_list(companies) if frappe.db.exists("LeadAI Company", c)][:500]
+	if not names:
+		frappe.throw(_("Tick at least one company"))
+	frappe.enqueue("leadai_erp.leadai.jobs.recheck", queue="long", timeout=3600, companies=names, user=frappe.session.user)
+	return len(names)
+
+
+@frappe.whitelist()
+def update_register(state):
+	"""Download (or refresh) the government company register for a state, in the background."""
+	frappe.only_for("System Manager")
+	if state not in india():
+		frappe.throw(_("Unknown state"))
+	from .jobs import api_key, enqueue_register
+
+	if not api_key(frappe.get_single("LeadAI Settings")):
+		frappe.throw(_("Save a data.gov.in API key first"))
+	enqueue_register(state, frappe.session.user)
+	return True
+
+
+@frappe.whitelist()
+def get_states():
+	return list(india())

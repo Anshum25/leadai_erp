@@ -18,3 +18,6 @@
 .leadai .ph{margin-bottom:4px}
 .leadai .la-more{display:block;margin:12px auto}
 @media(max-width:900px){.leadai .la-form{grid-template-columns:1fr 1fr}}
+.leadai .tag.bad{background:var(--red-50);color:var(--red-700);border-color:var(--red-100)}
+.leadai .tag.strong{font-weight:600}
+.leadai .la-bar select{height:28px;padding:2px 8px}

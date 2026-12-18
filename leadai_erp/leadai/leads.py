@@ -17,6 +17,11 @@ FREEMAIL = {"gmail.com", "yahoo.com", "yahoo.co.in", "yahoo.in", "hotmail.com", 
 			"live.com", "icloud.com", "ymail.com", "aol.com", "msn.com", "protonmail.com", "zoho.com", "googlemail.com"}
 
 
+# LeadAI fields a salesperson may correct: filled only while empty, never overwritten.
+TYPED = {"leadai_call_result", "leadai_call_date", "leadai_call_number", "leadai_established", "leadai_employees",
+		 "leadai_turnover", "leadai_contact_role", "leadai_contact_source", "leadai_products"}
+
+
 def digits(phone):
 	return re.sub(r"\D", "", phone or "")[-10:]
 
@@ -119,6 +124,16 @@ def lead_values(company, settings, industry=None):
 		"leadai_latitude": company.latitude,
 		"leadai_longitude": company.longitude,
 		"leadai_last_checked": company.last_checked or now_datetime(),
+		"leadai_trust": company.trust,
+		"leadai_trust_reasons": company.trust_reasons,
+		"leadai_established": company.established,
+		"leadai_employees": company.employees,
+		"leadai_turnover": company.turnover,
+		"leadai_size_estimate": (f"{company.size_estimate} (~{company.building_m2:,} m²)" if company.building_m2
+								 else company.size_estimate),
+		"leadai_mca_cin": company.mca_cin,
+		"leadai_mca_status": company.mca_status,
+		"leadai_paid_capital": company.mca_paid_capital,
 	}
 	meta = frappe.get_meta("Lead")
 	return {k: v for k, v in values.items() if v not in (None, "") and meta.get_field(k)}
@@ -149,7 +164,7 @@ def create_leads(companies, industry=None):
 				lead = frappe.get_doc("Lead", match)
 				changed = False
 				for field, value in values.items():
-					own = field.startswith("leadai_") and field not in ("leadai_call_result", "leadai_call_date")
+					own = field.startswith("leadai_") and field not in TYPED
 					if (own or not lead.get(field)) and lead.get(field) != value:
 						if field == "email_id" and lead.get(field):
 							continue

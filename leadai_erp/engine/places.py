@@ -28,7 +28,8 @@ CACHE = DATA / "cities"
 CACHE.mkdir(parents=True, exist_ok=True)
 UA = {"User-Agent": "LeadAI-ERPNext/0.1"}
 BUCKET = "https://overturemaps-us-west-2.s3.amazonaws.com"
-CITY_MAX_AGE = 45 * 86400
+CITY_MAX_AGE = 45 * 86400  # used only when the release list cannot be read
+RELEASE_CHECK = 86400  # look for a new Overture release at most once a day
 _download_lock = threading.Lock()
 _geo_lock = asyncio.Lock()
 
@@ -81,65 +82,144 @@ async def locate_city(state, city):
     return geo
 
 
+ESTATE_WORDS = re.compile(r"gidc|midc|sidco|riico|kiadb|apiic|tsiic|hsiidc|upsidc|industrial|estate|udyog|ind\.? area|\bsez\b|industries park|ind(ustrial)? park|phase", re.I)
+
+
+def inside(lat, lon, poly):
+    """Point in polygon (ray casting); poly is [[lat, lon], ...]."""
+    hit, j = False, len(poly) - 1
+    for i in range(len(poly)):
+        (yi, xi), (yj, xj) = poly[i], poly[j]
+        if (yi > lat) != (yj > lat) and lon < (xj - xi) * (lat - yi) / (yj - yi) + xi:
+            hit = not hit
+        j = i
+    return hit
+
+
+def sq_km(poly):
+    """Area of a small polygon given as [[lat, lon], ...] (shoelace on a local flat projection)."""
+    lat0 = math.radians(sum(p[0] for p in poly) / len(poly))
+    xy = [(math.radians(lon) * math.cos(lat0) * 6371, math.radians(lat) * 6371) for lat, lon in poly]
+    return abs(sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in zip(xy, xy[1:] + xy[:1]))) / 2
+
+
+def in_area(r, area, radius):
+    """Is this company in the chosen area? Estates use their mapped boundary (plus 150 m for road-side pins)."""
+    if re.search(r"\b" + re.escape(area["name"].lower()) + r"\b", (r["address"] or "").lower()):
+        return True
+    if area.get("poly"):
+        return inside(r["lat"], r["lon"], area["poly"]) or min(km(r["lat"], r["lon"], a, b) for a, b in area["poly"]) < 0.15
+    return km(r["lat"], r["lon"], area["lat"], area["lon"]) <= radius
+
+
 async def list_areas(state, city):
-    f = CACHE / f"{slug(state, city)}.areas.json"
+    """Localities and industrial estates in the city. Estates keep their boundary."""
+    f = CACHE / f"{slug(state, city)}.areas2.json"
     if f.exists():
         return json.loads(f.read_text("utf-8"))
     g = await locate_city(state, city)
     box = f"{g['s']},{g['w']},{g['n']},{g['e']}"
     q = (f'[out:json][timeout:50];(node["place"~"^(suburb|neighbourhood|quarter|town|village)$"]["name"]({box});'
-         f'way["landuse"="industrial"]["name"]({box}););out center tags;')
+         f'way["landuse"="industrial"]["name"]({box});relation["landuse"="industrial"]["name"]({box}););out center tags geom;')
     elements = None
-    main, mirror = "https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"
-    async with httpx.AsyncClient(headers=UA, timeout=60) as h:
-        for url in (main, main, mirror):
+    main = "https://overpass-api.de/api/interpreter"
+    mirrors = ["https://overpass.private.coffee/api/interpreter", "https://overpass.kumi.systems/api/interpreter"]
+    async with httpx.AsyncClient(headers=UA, timeout=90) as h:
+        for attempt, url in enumerate([main, mirrors[0], main, mirrors[1], main]):
             try:
                 r = await h.post(url, data={"data": q})
                 r.raise_for_status()
                 elements = r.json()["elements"]  # when busy it can answer 200 with an HTML page
                 break
             except (httpx.HTTPError, ValueError, KeyError):
-                await asyncio.sleep(3)
+                await asyncio.sleep(4 * (attempt + 1))  # the free servers ask callers to back off when busy
     if elements is None:
         raise RuntimeError("The free area list service is busy")
     areas = {}
     for e in elements:
         t = e["tags"]
         name = (t.get("name:en") or t["name"]).strip()
-        c = e.get("center", e)
-        if re.search(r"[A-Za-z]{3}", name) and name.lower() not in areas:
-            areas[name.lower()] = {"name": name, "lat": c["lat"], "lon": c["lon"]}
-    out = sorted(areas.values(), key=lambda a: a["name"])
+        c = e.get("center") or (e if "lat" in e else None)
+        if not c and e.get("bounds"):  # "out geom" gives bounds instead of a centre
+            b = e["bounds"]
+            c = {"lat": (b["minlat"] + b["maxlat"]) / 2, "lon": (b["minlon"] + b["maxlon"]) / 2}
+        if not c and e.get("geometry"):
+            pts = [p for p in e["geometry"] if p]
+            c = {"lat": sum(p["lat"] for p in pts) / len(pts), "lon": sum(p["lon"] for p in pts) / len(pts)}
+        if not c or not re.search(r"[A-Za-z]{3}", name):
+            continue
+        a = {"name": name, "label": name, "lat": c["lat"], "lon": c["lon"]}
+        if t.get("landuse") == "industrial":
+            poly = None
+            if e["type"] == "way" and len(e.get("geometry") or []) >= 3:
+                pts = e["geometry"][::max(1, len(e["geometry"]) // 200)]  # keep the file small
+                poly = [[round(p["lat"], 6), round(p["lon"], 6)] for p in pts]
+            named = bool(ESTATE_WORDS.search(name))
+            # Depots, godowns and single factories are also mapped as "industrial": keep named estates and big areas.
+            if not named and (not poly or sq_km(poly) < 0.25):
+                continue
+            a["label"], a["estate"] = (name if named else f"{name} (industrial area)"), True
+            if poly:
+                a["poly"] = poly
+        old = areas.get(name.lower())
+        if not old or (a.get("poly") and not old.get("poly")):
+            areas[name.lower()] = a
+    out = sorted(areas.values(), key=lambda a: (not a.get("estate"), a["label"]))
     f.write_text(json.dumps(out, ensure_ascii=False), "utf-8")
     return out
 
 
+_release = {"at": 0, "name": None}
+
+
 def _latest_release():
-    x = httpx.get(BUCKET + "/?list-type=2&prefix=release/&delimiter=/", timeout=30).text
-    return max(re.findall(r"release/(\d{4}-\d\d-\d\d\.\d+)/", x))
+    """Newest Overture release (a new one comes out every month), looked up at most once a day."""
+    if time.time() - _release["at"] > RELEASE_CHECK:
+        x = httpx.get(BUCKET + "/?list-type=2&prefix=release/&delimiter=/", timeout=30).text
+        _release.update(at=time.time(), name=max(re.findall(r"release/(\d{4}-\d\d-\d\d\.\d+)/", x)))
+    return _release["name"]
+
+
+def _current(f):
+    """Is this city file from the newest release? Falls back to its age if the release list is unreachable."""
+    if not f.exists():
+        return False
+    meta = f.with_suffix(".release")
+    try:
+        return meta.exists() and meta.read_text().strip() == _latest_release()
+    except (httpx.HTTPError, ValueError):
+        return time.time() - f.stat().st_mtime < CITY_MAX_AGE
+
+
+def city_release(state, city):
+    f = (CACHE / f"{slug(state, city)}.parquet").with_suffix(".release")
+    return f.read_text().strip() if f.exists() else None
 
 
 def city_file(state, city, g):
     """Download every place in the city once, then reuse the local copy."""
     f = CACHE / f"{slug(state, city)}.parquet"
     with _download_lock:
-        if f.exists() and time.time() - f.stat().st_mtime < CITY_MAX_AGE:
+        if _current(f):
             return f
         tmp = f.with_suffix(f".{os.getpid()}.tmp")  # several workers may download at once
         try:
+            release = _latest_release()
             c = duckdb.connect()
             c.execute("SET memory_limit='1GB'; SET threads=4; INSTALL httpfs; LOAD httpfs; SET s3_region='us-west-2'")
             c.execute(f"""COPY (
                 SELECT id, names.primary AS name, confidence, phones, websites, emails, socials, operating_status,
+                       [struct_pack(d := s.dataset, t := s.update_time) FOR s IN sources IF s.dataset <> 'Overture'] AS src,
                        taxonomy.primary AS category, taxonomy.hierarchy[1] AS grp, addresses[1].freeform AS address,
                        addresses[1].locality AS locality, addresses[1].postcode AS postcode,
                        bbox.ymin AS lat, bbox.xmin AS lon
-                FROM read_parquet('s3://overturemaps-us-west-2/release/{_latest_release()}/theme=places/type=place/*')
+                FROM read_parquet('s3://overturemaps-us-west-2/release/{release}/theme=places/type=place/*')
                 WHERE bbox.xmin BETWEEN {g['w']} AND {g['e']} AND bbox.ymin BETWEEN {g['s']} AND {g['n']}
                   AND names.primary IS NOT NULL
             ) TO '{tmp.as_posix()}' (FORMAT parquet)""")
             c.close()
             tmp.replace(f)
+            f.with_suffix(".release").write_text(release)
         except Exception:
             tmp.unlink(missing_ok=True)
             if not f.exists():
@@ -167,6 +247,28 @@ def fmt_phone(p):
     except phonenumbers.NumberParseException:
         pass
     return None
+
+
+SOURCE_NAMES = {"meta": "Facebook", "microsoft": "Bing Maps", "foursquare": "Foursquare", "alltheplaces": "AllThePlaces",
+                "openstreetmap": "OpenStreetMap", "pinmeto": "PinMeTo", "krick": "Krick"}
+
+
+def listing_sources(src):
+    """(["Facebook", "Bing Maps"], "2019-05-31"): who lists the place, and when the listing itself last changed.
+
+    Meta's date is only the day of its data snapshot, so it does not count as an update."""
+    names, updated = [], None
+    for s in src or []:
+        d = (s.get("d") or "").strip()
+        if not d:
+            continue
+        n = SOURCE_NAMES.get(d.lower(), d)
+        if n not in names:
+            names.append(n)
+        t = (s.get("t") or "")[:10]
+        if d.lower() != "meta" and re.fullmatch(r"\d{4}-\d\d-\d\d", t) and t > (updated or ""):
+            updated = t
+    return names, updated
 
 
 def find_companies(state, city, g, industry, custom="", area=None, radius=3.0):
@@ -208,10 +310,8 @@ def find_companies(state, city, g, industry, custom="", area=None, radius=3.0):
     items = []
     rows.sort(key=lambda r: (-(r["cat_hit"] + r["name_hit"]), -(r["confidence"] or 0)))
     for r in rows:
-        if area:
-            in_text = re.search(r"\b" + re.escape(area["name"].lower()) + r"\b", (r["address"] or "").lower())
-            if not in_text and km(r["lat"], r["lon"], area["lat"], area["lon"]) > radius:
-                continue
+        if area and not in_area(r, area, radius):
+            continue
         if neg and re.search(neg, r["name"].lower()):
             continue
         phones = list(dict.fromkeys(filter(None, map(fmt_phone, r["phones"] or []))))
@@ -224,6 +324,7 @@ def find_companies(state, city, g, industry, custom="", area=None, radius=3.0):
                 site, guessed = "http://" + dom, True
         if site and "://" not in site:
             site = "http://" + site
+        sources, updated = listing_sources(r.get("src"))
         name, products, other, label = clean_name(r["name"])
         items.append({"id": r["id"], "name": name, "other_script_name": other, "products": products, "label": label,
              "category": (r["category"] or "").replace("_", " "),
@@ -234,5 +335,6 @@ def find_companies(state, city, g, industry, custom="", area=None, radius=3.0):
              "map": f"https://www.google.com/maps/search/?api=1&query={r['lat']:.6f},{r['lon']:.6f}",
              "confidence": round((r["confidence"] or 0) * 100), "contact": None, "contact_role": None, "contact_source": None,
              "email_source": "Overture Maps" if emails else None, "email_ok": None, "phone_ok": False,
-             "site_status": "pending" if site else "none", "shared": set()})
+             "site_status": "pending" if site else "none", "shared": set(),
+             "sources": sources, "listing_updated": updated})
     return merge(items, km, city_phone_names)

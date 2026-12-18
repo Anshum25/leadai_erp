@@ -17,6 +17,14 @@ bench build --app leadai_erp
 sudo supervisorctl restart all                            # or: bench restart
 ```
 
+**Optional but recommended: the government company register (MCA).** It adds official status
+(Active / Strike Off), registration date and paid-up capital, hides closed companies and finds
+registered companies that no map lists. It needs a free data.gov.in API key:
+
+1. Sign up at https://data.gov.in (free) and copy your API key from **My Account**.
+2. Paste it in **LeadAI Settings → data.gov.in API key**, save, then press
+   **Download company register** and pick your state (a few minutes; refreshed monthly).
+
 Searches run in a background worker on the **long** queue, so the bench workers must be running
 (they are in a normal supervisor setup).
 
@@ -40,7 +48,51 @@ then tick **Open JavaScript websites in a browser** in **LeadAI Settings**.
 Existing Leads are matched by LeadAI company ID, website, phone (last 10 digits) and email.
 A match only gets its empty fields filled; nothing a salesperson typed is overwritten.
 
-On a Lead, **LeadAI → Log call result** records whether the number worked.
+On a Lead, **LeadAI → Log call result** records whether the number worked. Every later search
+uses it: a number that reached the right company makes it **Confirmed**; failed numbers are flagged.
+
+Tick companies and press **Check again** to read their websites again now (otherwise a saved copy
+up to 7 days old is used).
+
+### Trust levels
+
+| Level | Meaning |
+|---|---|
+| Found | One map listing; nothing else confirms it yet |
+| Likely | Two or more checks agree: website matches, listed by several sources, email domain works |
+| Verified | Registered and Active with the government (MCA), or its phone is published on its own website |
+| Confirmed | A salesperson's call reached the right company |
+| Closed | The government register says struck off, dissolved, in liquidation or merged (hidden by default) |
+
+Hover the label to see why. Warnings: old listing (not updated for 3+ years), website not
+opening, every number failed when called.
+
+### Company size
+
+| Field | Where it comes from, best first |
+|---|---|
+| Established | Government registration date; the company website ("since 1998", "25 years of experience"); domain age (rough) |
+| Employees | The company website ("team of 150+") |
+| Turnover | The company website ("turnover ₹45 crore") |
+| Paid-up capital | Government register |
+| Size estimate | Roof area of the building the company is in (free building outlines). Skipped for shared buildings |
+
+Every value shows its source. Exact revenue and employee counts are not public for free: for
+important Leads, **LeadAI → Check size on GST / EPFO** opens the official searches, and the Lead has
+fields for the GST turnover slab and employees with PF.
+
+### Fresh data
+
+- Map data: re-downloaded as soon as Overture publishes its monthly release.
+- Websites: read again after 7 days, or now with **Check again**.
+- Each listing shows who lists it (Facebook, Bing Maps…) and when that listing last changed.
+- Register: refreshed monthly from data.gov.in.
+
+### Industrial estates
+
+The **Area** list shows industrial estates (GIDC, MIDC, industrial parks) first. Estates mapped in
+OpenStreetMap with a boundary are searched by that boundary, so only companies inside the estate
+are listed; with the register, registered companies whose address names the estate are added.
 
 ### What it adds
 
@@ -50,7 +102,8 @@ On a Lead, **LeadAI → Log call result** records whether the number worked.
 | DocType **LeadAI Company** | Every company found, merged across searches (one row per company) |
 | DocType **LeadAI Search** | Each search and its progress |
 | DocType **LeadAI Search Result** | Which companies a search found |
-| Single **LeadAI Settings** | Websites checked at once, browser on/off, Lead Source, country |
+| DocType **LeadAI Phone Check** | Call results from salespeople, reused by every search |
+| Single **LeadAI Settings** | Websites checked at once, browser on/off, building sizes, data.gov.in key, Lead Source |
 | Custom fields on **Lead** | Section "LeadAI": company ID, products, phone type, map, call result and more |
 | Lead Source **LeadAI** | Set on every Lead it creates |
 
@@ -85,6 +138,9 @@ The LeadAI custom fields on Lead are removed. Leads that were created stay.
 - Places: Overture Maps Foundation (CDLA Permissive 2.0, some sources Apache 2.0 or CC0)
 - Areas, geocoding and map tiles: © OpenStreetMap contributors (ODbL)
 - State and city list: [countries-states-cities-database](https://github.com/dr5hn/countries-states-cities-database) (ODbL)
+- Company register: Ministry of Corporate Affairs via [data.gov.in](https://www.data.gov.in/catalog/company-master-data) (Government Open Data License - India)
+- Building outlines: Overture Maps Foundation (ODbL / CDLA)
+- Domain registration dates: public RDAP records
 
 OpenStreetMap's free servers ask for light use: LeadAI looks each city up once and keeps the result.
 

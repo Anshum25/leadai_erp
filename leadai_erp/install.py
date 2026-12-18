@@ -7,6 +7,8 @@ import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 
 CALL_RESULTS = "\nNot called\nConnected - right company\nWrong number\nNot reachable\nSwitched off"
+GST_SLABS = ("\nRs. 0 to 40 lakhs\nRs. 40 lakhs to 1.5 Cr.\nRs. 1.5 Cr. to 5 Cr.\nRs. 5 Cr. to 25 Cr.\nRs. 25 Cr. to 100 Cr."
+             "\nRs. 100 Cr. to 500 Cr.\nRs. 500 Cr. and above")
 
 
 def lead_fields(after):
@@ -21,6 +23,9 @@ def lead_fields(after):
 		dict(fieldname="leadai_phone_type", fieldtype="Data", label="Phone type", read_only=1),
 		dict(fieldname="leadai_phone_on_website", fieldtype="Check", label="Phone published on company website", read_only=1),
 		dict(fieldname="leadai_confidence", fieldtype="Int", label="Listing confidence %", read_only=1),
+		dict(fieldname="leadai_trust", fieldtype="Select", label="Trust", options="\nFound\nLikely\nVerified\nConfirmed\nClosed",
+			 read_only=1, in_standard_filter=1),
+		dict(fieldname="leadai_trust_reasons", fieldtype="Small Text", label="Why", read_only=1),
 		dict(fieldname="leadai_column_1", fieldtype="Column Break"),
 		dict(fieldname="leadai_products", fieldtype="Small Text", label="Products"),
 		dict(fieldname="leadai_also_known_as", fieldtype="Small Text", label="Also listed as"),
@@ -31,7 +36,23 @@ def lead_fields(after):
 		dict(fieldname="leadai_longitude", fieldtype="Float", label="Longitude", precision="6", read_only=1),
 		dict(fieldname="leadai_last_checked", fieldtype="Datetime", label="Last checked", read_only=1, no_copy=1),
 		dict(fieldname="leadai_call_result", fieldtype="Select", label="Call result", options=CALL_RESULTS, no_copy=1),
+		dict(fieldname="leadai_call_number", fieldtype="Data", label="Number called", no_copy=1),
 		dict(fieldname="leadai_call_date", fieldtype="Date", label="Call date", no_copy=1),
+		dict(fieldname="leadai_size_section", fieldtype="Section Break", label="LeadAI: company size", collapsible=1),
+		dict(fieldname="leadai_established", fieldtype="Data", label="Established"),
+		dict(fieldname="leadai_employees", fieldtype="Data", label="Employees (found)"),
+		dict(fieldname="leadai_turnover", fieldtype="Data", label="Turnover (found)"),
+		dict(fieldname="leadai_size_estimate", fieldtype="Data", label="Size estimate (building)", read_only=1),
+		dict(fieldname="leadai_size_column", fieldtype="Column Break"),
+		dict(fieldname="leadai_mca_cin", fieldtype="Data", label="CIN (MCA)", read_only=1),
+		dict(fieldname="leadai_mca_status", fieldtype="Data", label="Register status (MCA)", read_only=1),
+		dict(fieldname="leadai_paid_capital", fieldtype="Data", label="Paid-up capital (MCA)", read_only=1),
+		dict(fieldname="leadai_size_column_2", fieldtype="Column Break"),
+		dict(fieldname="leadai_gst_turnover", fieldtype="Select", label="GST turnover slab", options=GST_SLABS,
+			 description="From the GST portal's taxpayer search (services.gst.gov.in): enter what it shows."),
+		dict(fieldname="leadai_pf_employees", fieldtype="Int", label="Employees with PF",
+			 description="From EPFO establishment search: employees in the latest monthly return."),
+		dict(fieldname="leadai_size_checked_on", fieldtype="Date", label="Checked on"),
 	]
 	for df in fields:
 		df["insert_after"] = after

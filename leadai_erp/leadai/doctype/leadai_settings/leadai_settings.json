@@ -1,6 +1,6 @@
 {
  "actions": [],
- "creation": "2026-12-09 12:00:00.000000",
+ "creation": "2026-12-18 12:00:00.000000",
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
@@ -10,6 +10,10 @@
   "leads_section",
   "lead_source",
   "country",
+  "measure_buildings",
+  "register_section",
+  "data_gov_key",
+  "register_states",
   "data_folder"
  ],
  "fields": [
@@ -53,6 +57,30 @@
    "options": "Country"
   },
   {
+   "default": "1",
+   "description": "Slow the first time for each city (a few minutes), then kept for six months.",
+   "fieldname": "measure_buildings",
+   "fieldtype": "Check",
+   "label": "Estimate company size from building outlines"
+  },
+  {
+   "fieldname": "register_section",
+   "fieldtype": "Section Break",
+   "label": "Government company register (MCA)"
+  },
+  {
+   "description": "Free: sign up at data.gov.in, then copy the API key from your profile (My Account). Without it the register is not used.",
+   "fieldname": "data_gov_key",
+   "fieldtype": "Password",
+   "label": "data.gov.in API key"
+  },
+  {
+   "fieldname": "register_states",
+   "fieldtype": "Small Text",
+   "label": "Downloaded states",
+   "read_only": 1
+  },
+  {
    "description": "City downloads and website cache. Safe to delete; it is rebuilt.",
    "fieldname": "data_folder",
    "fieldtype": "Data",
@@ -63,7 +91,7 @@
  "index_web_pages_for_search": 0,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-09 12:00:00.000000",
+ "modified": "2026-12-18 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "LeadAI",
  "name": "LeadAI Settings",

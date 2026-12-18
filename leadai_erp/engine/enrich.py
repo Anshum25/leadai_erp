@@ -13,7 +13,8 @@ from .dedupe import phone_type
 from .places import DATA, FREEMAIL, fmt_phone, host_of, own_site
 
 UA = "Mozilla/5.0 (compatible; LeadAI-ERPNext/0.1)"
-SITE_MAX_AGE = 30 * 86400
+SITE_MAX_AGE = 7 * 86400  # websites are read again after a week
+DOMAIN_MAX_AGE = 180 * 86400
 MAX_BYTES = 2_000_000
 EMAIL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._%+-]{0,63}@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,10}\b")
 BAD_EMAIL = re.compile(r"\.(png|jpe?g|gif|webp|svg|css|js)$|example\.|domain\.com|sentry|wixpress|yourmail|youremail|test@|email@", re.I)
@@ -47,6 +48,24 @@ TESTIMONIAL = re.compile(r"testimonial|clients? says?|customers? says?|what (our
 
 _db = sqlite3.connect(DATA / "sites.sqlite", check_same_thread=False, timeout=30)  # shared by workers
 _db.execute("CREATE TABLE IF NOT EXISTS page_cache(url TEXT PRIMARY KEY, at REAL, pages BLOB)")
+_db.execute("CREATE TABLE IF NOT EXISTS domain_age(domain TEXT PRIMARY KEY, at REAL, since TEXT)")
+
+YEAR_NOW = time.gmtime().tm_year
+_Y = r"((?:18[5-9]|19\d|20[0-2])\d)"
+ESTABLISHED = [  # (pattern, how it was worked out)
+    re.compile(rf"(?i)\b(?:since|established|estd|est\.|founded|incorporated|inception|started|commenced|set up|origins?)\b[^\n.]{{0,30}}?\b{_Y}\b"),
+    re.compile(rf"(?i)\b{_Y}\b[^\n.]{{0,12}}\b(?:established|founded|incorporated)\b"),
+]
+YEARS_OF = re.compile(r"(?i)\b(\d{1,3})\s*\+?\s*(?:years|yrs)\b[^\n.]{0,25}?\b(?:experience|excellence|legacy|expertise|serving|service|in (?:the )?(?:business|industry|market)|of trust)")
+_N = r"(\d{1,3}(?:,\d{2,3})+|\d{1,6})"
+EMPLOYEES = [
+    re.compile(rf"(?i)\b(?:team|workforce|staff|strength) of (?:over |more than |about |around |nearly )?{_N}\s*\+?"),
+    re.compile(rf"(?i)\b{_N}\s*\+?\s*(?:employees|staff members|workers|workforce|team members|skilled (?:workers|technicians|staff|manpower)|manpower|people (?:work|working|strong))\b"),
+    re.compile(rf"(?i)\b(?:employees|staff|workforce|manpower|no\.? of employees)\s*[:\-–]\s*{_N}\s*\+?"),
+]
+FUTURE = re.compile(r"(?i)\b(will|shall|target|aim|aims|aiming|goal|vision|plan|plans|planning|aspire|expect|projected|by 20\d\d)\b")
+TURNOVER = re.compile(r"(?i)\b(?:turnover|revenue|sales)\b[^\n.]{0,40}?(?:rs\.?|inr|₹|usd|us\$|\$)?\s*(\d{1,5}(?:\.\d{1,2})?)\s*\+?\s*"
+                      r"(crores?|cr\b|cr\.|lakhs?|lacs?|million|mn\b|billion|bn\b)")
 
 
 def slim(h):
@@ -149,10 +168,10 @@ class Enricher:
                 print("render failed", url, type(e).__name__, str(e)[:120])
                 return None
 
-    async def pages(self, site):
+    async def pages(self, site, fresh=False):
         """[(url, html)] for the home page plus up to 4 contact/about pages."""
         row = _db.execute("SELECT at, pages FROM page_cache WHERE url=?", (site,)).fetchone()
-        if row and time.time() - row[0] < SITE_MAX_AGE:
+        if row and not fresh and time.time() - row[0] < SITE_MAX_AGE:
             return json.loads(zlib.decompress(row[1]))
         base = f"{urlparse(site).scheme}://{urlparse(site).netloc}"
         rp = RobotFileParser()
@@ -193,18 +212,109 @@ class Enricher:
         _db.commit()
         return out
 
-    async def enrich(self, c):
+    async def enrich(self, c, fresh=False):
+        """fresh=True reads the website again even if a copy from this week is saved."""
         async with self.sem:
             pages = []
             if c["website"] and own_site(c["website"]):
                 try:
-                    pages = await asyncio.wait_for(self.pages(c["website"]), 75)
+                    pages = await asyncio.wait_for(self.pages(c["website"], fresh), 75)
                 except asyncio.TimeoutError:
                     pass  # counted as not opening
             if c["website"]:
                 apply_pages(c, pages)
             await check_emails(c)
+            if c.get("site_status") == "ok":
+                c["domain_since"] = await self.domain_since(host_of(c["website"]))
         return c
+
+    async def domain_since(self, host):
+        """Year the website's domain was first registered (public RDAP record), cached for six months."""
+        dom = registrable(host)
+        if not dom:
+            return None
+        row = _db.execute("SELECT at, since FROM domain_age WHERE domain=?", (dom,)).fetchone()
+        if row and time.time() - row[0] < DOMAIN_MAX_AGE:
+            return row[1]
+        since = None
+        try:
+            server = await self.rdap_server(dom.rsplit(".", 1)[-1])
+            if server:
+                r = await self.http.get(f"{server.rstrip('/')}/domain/{dom}", headers={"Accept": "application/rdap+json"},
+                                        follow_redirects=True)
+                if r.status_code == 200:
+                    since = next((e["eventDate"][:10] for e in r.json().get("events", []) if e.get("eventAction") == "registration"), None)
+                elif r.status_code != 404:
+                    return None  # rate limited or down: try again next time
+        except (httpx.HTTPError, ValueError, KeyError, TypeError):
+            return None
+        _db.execute("INSERT OR REPLACE INTO domain_age VALUES(?,?,?)", (dom, time.time(), since))
+        _db.commit()
+        return since
+
+    _rdap = None
+
+    async def rdap_server(self, tld):
+        if Enricher._rdap is None:
+            r = await self.http.get("https://data.iana.org/rdap/dns.json")
+            Enricher._rdap = {t: urls[0] for tlds, urls in r.json()["services"] for t in tlds}
+        return Enricher._rdap.get(tld)
+
+
+SECOND_LEVEL = {"co", "org", "net", "ac", "gov", "edu", "firm", "gen", "ind", "res", "com", "nic", "mil"}
+
+
+def registrable(host):
+    parts = (host or "").lower().strip(".").split(".")
+    if len(parts) < 2:
+        return None
+    n = 3 if len(parts) >= 3 and parts[-2] in SECOND_LEVEL and len(parts[-1]) == 2 else 2
+    return ".".join(parts[-n:])
+
+
+def num(x):
+    return int(x.replace(",", ""))
+
+
+def company_facts(texts):
+    """Year established, employees and turnover, only where the company's own pages state them.
+
+    texts: [(url, text)]. Returns {field: (value, url)}."""
+    out = {}
+    for u, t in texts:
+        if "established" not in out:
+            years = [int(m.group(1)) for rx in ESTABLISHED for m in rx.finditer(t) if int(m.group(1)) <= YEAR_NOW]
+            if years:
+                out["established"] = (str(min(years)), u)
+        if "employees" not in out:
+            ns = [num(m.group(1)) for rx in EMPLOYEES for m in rx.finditer(t)]
+            ns = [n for n in ns if 2 <= n <= 300000 and not 1900 <= n <= YEAR_NOW]
+            if ns:
+                out["employees"] = (f"{max(ns):,}+" if max(ns) >= 10 else str(max(ns)), u)
+        if "turnover" not in out:
+            for m in TURNOVER.finditer(t):
+                if FUTURE.search(t[max(0, m.start() - 60):m.start() + 20]):
+                    continue  # "we will achieve a turnover of ₹1000 crore" is a goal, not a fact
+                v, unit = float(m.group(1)), m.group(2).lower().rstrip(".")
+                cur = "$" if re.search(r"(?i)usd|us\$|\$", m.group(0)) else "₹"
+                if unit.startswith(("lakh", "lac")):
+                    label = f"{cur}{v:g} lakh"
+                elif unit.startswith(("cr",)):
+                    label = f"{cur}{v:g} Cr"
+                elif unit in ("million", "mn"):
+                    label = f"{cur}{v:g} million"
+                else:
+                    label = f"{cur}{v:g} billion"
+                if v > 0:
+                    out["turnover"] = (label, u)
+                    break
+    if "established" not in out:
+        for u, t in texts:
+            m = YEARS_OF.search(t)
+            if m and 1 <= int(m.group(1)) <= 150:
+                out["established"] = (f"~{YEAR_NOW - int(m.group(1))}", u)  # "25 years of experience"
+                break
+    return out
 
 
 def belongs(c, text, digits):
@@ -274,6 +384,8 @@ def apply_pages(c, pages):
         c["phones"] = list(dict.fromkeys(filter(None, map(fmt_phone, PHONE.findall(alltext)))))[:2]
         c["phone_info"] = {p: {"type": phone_type(p), "listings": 0, "on_site": True, "shared": False} for p in c["phones"]}
         c["phone_ok"] = bool(c["phones"])
+    for field, (value, url) in company_facts([(u, t) for u, _, t in texts]).items():
+        c[field], c[field + "_source"] = value, url
     for u, _, t in texts[1:] + texts[:1]:
         hit = find_contact(t, c["name"])
         if hit:
