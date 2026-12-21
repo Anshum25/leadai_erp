@@ -61,6 +61,24 @@ def lead_fields(after):
 	return fields
 
 
+def source_doctype():
+	"""Where Lead's source points: "UTM Source" on ERPNext 15+, "Lead Source" before."""
+	for f in frappe.get_meta("Lead").fields:
+		if f.fieldname in ("utm_source", "source") and f.fieldtype == "Link" and f.options:
+			return f.options
+	return None
+
+
+def add_source(name):
+	dt = source_doctype()
+	if not dt or not frappe.db.exists("DocType", dt) or frappe.db.exists(dt, name):
+		return
+	try:
+		frappe.get_doc({"doctype": dt, "name": name, "source_name": name}).insert(ignore_permissions=True)
+	except Exception:  # a missing source must never stop the install
+		frappe.log_error(title="LeadAI: could not add the LeadAI source", message=frappe.get_traceback())
+
+
 def after_install():
 	meta = frappe.get_meta("Lead")
 	if meta.get_field("leadai_section"):
@@ -69,9 +87,7 @@ def after_install():
 		after = meta.fields[-1].fieldname  # put the LeadAI section at the end of the form
 	create_custom_fields({"Lead": lead_fields(after)}, update=True)
 
-	# ERPNext v16: Lead.source links to "UTM Source" (the old "Lead Source" doctype was removed)
-	if not frappe.db.exists("UTM Source", "LeadAI"):
-		frappe.get_doc({"doctype": "UTM Source", "name": "LeadAI"}).insert(ignore_permissions=True)
+	add_source("LeadAI")
 
 	settings = frappe.get_single("LeadAI Settings")
 	settings.lead_source = settings.lead_source or "LeadAI"
