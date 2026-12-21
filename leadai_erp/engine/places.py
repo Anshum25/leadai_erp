@@ -31,6 +31,18 @@ BUCKET = "https://overturemaps-us-west-2.s3.amazonaws.com"
 CITY_MAX_AGE = 45 * 86400  # used only when the release list cannot be read
 RELEASE_CHECK = 86400  # look for a new Overture release at most once a day
 _download_lock = threading.Lock()
+
+
+def _duck():
+    """DuckDB connection that works even when HOME is unset (supervisor/systemd workers)."""
+    import pwd
+
+    home = os.environ.get("HOME") or pwd.getpwuid(os.getuid()).pw_dir or DATA.as_posix()
+    c = duckdb.connect()
+    c.execute(f"SET home_directory='{home}'")
+    return c
+
+
 _geo_lock = asyncio.Lock()
 
 FREEMAIL = {"gmail.com", "yahoo.com", "yahoo.co.in", "yahoo.in", "hotmail.com", "outlook.com", "rediffmail.com",
@@ -205,7 +217,7 @@ def city_file(state, city, g):
         tmp = f.with_suffix(f".{os.getpid()}.tmp")  # several workers may download at once
         try:
             release = _latest_release()
-            c = duckdb.connect()
+            c = _duck()
             c.execute("SET memory_limit='1GB'; SET threads=4; INSTALL httpfs; LOAD httpfs; SET s3_region='us-west-2'")
             c.execute(f"""COPY (
                 SELECT id, names.primary AS name, confidence, phones, websites, emails, socials, operating_status,
@@ -271,8 +283,8 @@ def listing_sources(src):
     return names, updated
 
 
-def find_companies(state, city, g, industry, custom="", area=None, radius=3.0):
-    f = city_file(state, city, g)
+def find_companies(state, city, g, industry, custom="", area=None, radius=3.0, file=None):
+    f = file or city_file(state, city, g)
     params, neg = [f.as_posix()], None
     if custom:
         words = [re.escape(w.strip().lower()) for w in custom.split(",") if w.strip()]
@@ -292,7 +304,7 @@ def find_companies(state, city, g, industry, custom="", area=None, radius=3.0):
             neg = BLOCK.get(industry, BLOCK["*"])
             name_sql = f"({name_sql} AND NOT coalesce(list_contains(?::VARCHAR[], grp), false))"
             match_params.append(NOT_B2B)
-    c = duckdb.connect()
+    c = _duck()
     cur = c.execute(f"""SELECT * FROM (SELECT *, {cat_sql} AS cat_hit, {name_sql} AS name_hit FROM read_parquet(?))
         WHERE (cat_hit OR name_hit) AND coalesce(operating_status,'open') NOT LIKE '%closed%'""", match_params + params)
     cols = [d[0] for d in cur.description]
@@ -300,7 +312,7 @@ def find_companies(state, city, g, industry, custom="", area=None, radius=3.0):
     c.close()
 
     # Phones used by many differently named listings anywhere in the city (agents, chains).
-    c = duckdb.connect()
+    c = _duck()
     city_phone_names = {}
     for ph, n in c.execute("""SELECT right(regexp_replace(p, '\\D', '', 'g'), 10) d, list(DISTINCT lower(name)) FROM read_parquet(?), unnest(phones) t(p)
                               GROUP BY 1 HAVING count(DISTINCT lower(name)) >= 2""", [f.as_posix()]).fetchall():

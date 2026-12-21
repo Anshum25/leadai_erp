@@ -11,7 +11,7 @@ required_apps = ["erpnext"]
 doctype_js = {"Lead": "public/js/lead.js"}
 doctype_list_js = {"Lead": "public/js/lead_list.js"}
 
-# Lead custom fields, Lead Source "LeadAI" and default settings. Safe to run again.
+# Lead custom fields, UTM Source "LeadAI" and default settings. Safe to run again.
 after_install = "leadai_erp.install.after_install"
 after_migrate = "leadai_erp.install.after_install"
 before_uninstall = "leadai_erp.install.before_uninstall"

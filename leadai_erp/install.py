@@ -1,4 +1,4 @@
-"""Set up Lead custom fields, the "LeadAI" Lead Source and default settings.
+"""Set up Lead custom fields, the "LeadAI" UTM Source and default settings.
 
 Runs after install and after every migrate; safe to run again.
 """
@@ -69,8 +69,9 @@ def after_install():
 		after = meta.fields[-1].fieldname  # put the LeadAI section at the end of the form
 	create_custom_fields({"Lead": lead_fields(after)}, update=True)
 
-	if not frappe.db.exists("Lead Source", "LeadAI"):
-		frappe.get_doc({"doctype": "Lead Source", "source_name": "LeadAI"}).insert(ignore_permissions=True)
+	# ERPNext v16: Lead.source links to "UTM Source" (the old "Lead Source" doctype was removed)
+	if not frappe.db.exists("UTM Source", "LeadAI"):
+		frappe.get_doc({"doctype": "UTM Source", "name": "LeadAI"}).insert(ignore_permissions=True)
 
 	settings = frappe.get_single("LeadAI Settings")
 	settings.lead_source = settings.lead_source or "LeadAI"

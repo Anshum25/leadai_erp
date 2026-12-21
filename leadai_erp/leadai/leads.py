@@ -109,6 +109,7 @@ def lead_values(company, settings, industry=None):
 		"state": company.state,
 		"country": settings.country,
 		"source": settings.lead_source,
+		"utm_source": settings.lead_source,  # ERPNext 15+
 		"industry": industry,
 		"leadai_key": company.company_key,
 		"leadai_company": company.name,

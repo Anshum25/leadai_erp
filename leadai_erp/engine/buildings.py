@@ -9,7 +9,7 @@ import math, os, threading, time
 
 import duckdb
 
-from .places import CACHE, _latest_release, slug
+from .places import CACHE, _latest_release, slug, _duck
 
 MAX_AGE = 180 * 86400
 _lock = threading.Lock()
@@ -23,7 +23,7 @@ def city_file(state, city, g):
             return f
         tmp = f.with_suffix(f".{os.getpid()}.tmp")
         try:
-            c = duckdb.connect()
+            c = _duck()
             c.execute("SET memory_limit='1GB'; SET threads=4; INSTALL httpfs; LOAD httpfs; SET s3_region='us-west-2'")
             c.execute(f"""COPY (
                 SELECT bbox.xmin AS x0, bbox.ymin AS y0, bbox.xmax AS x1, bbox.ymax AS y1
@@ -50,7 +50,7 @@ def measure(items, state, city, g, places_file):
         return
     f = city_file(state, city, g)
     pad = 0.00015  # about 15 m: map pins are often on the road in front of the gate
-    con = duckdb.connect()
+    con = _duck()
     con.execute("CREATE TEMP TABLE p(i INTEGER, lat DOUBLE, lon DOUBLE)")
     con.executemany("INSERT INTO p VALUES (?,?,?)", pts)
     rows = con.execute(f"""

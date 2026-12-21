@@ -1,0 +1,70 @@
+{
+ "app": "leadai_erp",
+ "charts": [],
+ "content": "[{\"id\": \"lai_h1\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Find leads</b></span>\", \"col\": 12}}, {\"id\": \"lai_s1\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Find companies\", \"col\": 4}}, {\"id\": \"lai_s2\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"LeadAI Leads\", \"col\": 4}}, {\"id\": \"lai_s3\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Companies found\", \"col\": 4}}, {\"id\": \"lai_s4\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Past searches\", \"col\": 4}}, {\"id\": \"lai_s5\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"LeadAI Settings\", \"col\": 4}}]",
+ "creation": "2026-12-09 12:00:00.000000",
+ "custom_blocks": [],
+ "docstatus": 0,
+ "doctype": "Workspace",
+ "for_user": "",
+ "hide_custom": 0,
+ "icon": "search",
+ "idx": 0,
+ "indicator_color": "blue",
+ "is_hidden": 0,
+ "label": "LeadAI",
+ "links": [],
+ "modified": "2026-12-09 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "LeadAI",
+ "name": "LeadAI",
+ "number_cards": [],
+ "owner": "Administrator",
+ "parent_page": "",
+ "public": 1,
+ "quick_lists": [],
+ "restrict_to_domain": "",
+ "roles": [],
+ "sequence_id": 30.0,
+ "shortcuts": [
+  {
+   "color": "Blue",
+   "doc_view": "",
+   "label": "Find companies",
+   "link_to": "leadai-search",
+   "type": "Page"
+  },
+  {
+   "color": "Green",
+   "doc_view": "List",
+   "label": "LeadAI Leads",
+   "link_to": "Lead",
+   "stats_filter": "[[\"Lead\",\"utm_source\",\"=\",\"LeadAI\",false]]",
+   "type": "DocType"
+  },
+  {
+   "color": "Grey",
+   "doc_view": "List",
+   "label": "Companies found",
+   "link_to": "LeadAI Company",
+   "type": "DocType"
+  },
+  {
+   "color": "Grey",
+   "doc_view": "List",
+   "label": "Past searches",
+   "link_to": "LeadAI Search",
+   "type": "DocType"
+  },
+  {
+   "color": "Grey",
+   "doc_view": "",
+   "label": "LeadAI Settings",
+   "link_to": "LeadAI Settings",
+   "type": "DocType"
+  }
+ ],
+ "standard": 1,
+ "title": "LeadAI",
+ "type": "Workspace"
+}

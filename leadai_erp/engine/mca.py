@@ -4,13 +4,13 @@ Free, refreshed monthly by the government, needs a free data.gov.in API key. Cov
 Public Limited companies, OPCs and LLP-style registrations; not proprietorships or partnership firms.
 Each state is downloaded once a month into a local file and matched to companies by name.
 """
-import json, re, time
+import json, os, re, time
 from pathlib import Path
 
 import duckdb, httpx
 
 from .dedupe import tokens
-from .places import DATA, slug
+from .places import DATA, slug, _duck
 
 RESOURCE = "https://api.data.gov.in/resource/4dbe5667-7b6b-41d7-82af-211562424d9a"
 FOLDER = DATA / "mca"
@@ -87,7 +87,7 @@ def download(state, key, progress=None):
                 break
             offset += len(recs)
             page = _get(h, key, state, offset, PAGE)
-    c = duckdb.connect()
+    c = _duck()
     c.execute(f"""COPY (SELECT * FROM read_json('{tmp.as_posix()}', format='newline_delimited',
                   columns={{{", ".join(f"'{v}': 'VARCHAR'" for v in COLUMNS.values())}}}))
                   TO '{f.with_suffix(".tmp").as_posix()}' (FORMAT parquet)""")
@@ -95,11 +95,19 @@ def download(state, key, progress=None):
     f.with_suffix(".tmp").replace(f)
     tmp.unlink(missing_ok=True)
     f.with_suffix(".json").write_text(json.dumps({"rows": done, "updated": updated, "at": time.time()}), "utf-8")
+    ensure_index(state)
     return done
 
 
 def key_of(name):
     return "".join(tokens(name or ""))
+
+
+def number(x):
+    try:
+        return float(x)
+    except (TypeError, ValueError):
+        return None
 
 
 def money(x):
@@ -123,7 +131,8 @@ def _record(r):
     return {"cin": r["cin"], "name": r["name"].title(), "status": r["status"], "class": r["class"],
             "registered": str(r["registered"] or "")[:10] or None, "paid_capital": money(r["paid_capital"]),
             "authorised_capital": money(r["authorised_capital"]), "industry": r["industry"], "address": r["address"],
-            "nic": None if r["nic"] in ("", "NA") else r["nic"]}
+            "nic": None if r["nic"] in ("", "NA") else r["nic"],
+            "paid_value": number(r["paid_capital"]), "active": not closed(r["status"])}
 
 
 def area_words(area_name):
@@ -138,7 +147,7 @@ def match(items, state, city, area=None, name_rx=None, extra_limit=400):
     f = state_file(state)
     if not f.exists():
         return []
-    c = duckdb.connect()
+    c = _duck()
     cur = c.execute("SELECT * FROM read_parquet(?)", [f.as_posix()])
     cols = [d[0] for d in cur.description]
     rows = [dict(zip(cols, r)) for r in cur.fetchall()]
@@ -184,3 +193,91 @@ def match(items, state, city, area=None, name_rx=None, extra_limit=400):
         extra.append(_record(r))
     extra.sort(key=lambda x: x["registered"] or "", reverse=True)
     return extra[:extra_limit]
+
+
+# ---------- fast lookup for the Finder ----------
+# The register for a big state has lakhs of companies. Matching names needs dedupe.tokens(), which only exists
+# in Python, so the name key is worked out once per download into a small index file; a lookup then reads only
+# the rows whose key is asked for.
+
+def index_file(state):
+    return FOLDER / f"{slug(state)}.idx.parquet"
+
+
+def ensure_index(state):
+    """Write <state>.idx.parquet: the register plus each company's name key. Rebuilt when the register is newer."""
+    f, idx = state_file(state), index_file(state)
+    if not f.exists():
+        return None
+    if idx.exists() and idx.stat().st_mtime >= f.stat().st_mtime:
+        return idx
+    tmp = idx.with_suffix(f".{os.getpid()}.ndjson")
+    out = idx.with_suffix(f".{os.getpid()}.tmp")
+    c = _duck()
+    try:
+        cur = c.execute("SELECT * FROM read_parquet(?)", [f.as_posix()])
+        cols = [d[0] for d in cur.description]
+        with tmp.open("w", encoding="utf-8") as w:
+            while batch := cur.fetchmany(20000):
+                for r in batch:
+                    d = dict(zip(cols, r))
+                    key = key_of(d["name"])
+                    if len(key) >= 4:
+                        d["key"] = key
+                        w.write(json.dumps({k: None if v is None else str(v) for k, v in d.items()}, ensure_ascii=False) + "\n")
+        c.execute(f"""COPY (SELECT * FROM read_json('{tmp.as_posix()}', format='newline_delimited',
+                      columns={{{", ".join(f"'{v}': 'VARCHAR'" for v in [*cols, "key"])}}}) ORDER BY key)
+                      TO '{out.as_posix()}' (FORMAT parquet)""")
+        out.replace(idx)
+    finally:
+        c.close()
+        tmp.unlink(missing_ok=True)
+        out.unlink(missing_ok=True)
+    return idx
+
+
+def lookup(items, state, city):
+    """Attach the register entry (it["mca"]) to each company, by name, like match() but fast.
+
+    Returns the number of companies matched, or None when this state's register is not downloaded."""
+    idx = ensure_index(state)
+    if not idx:
+        return None
+    wanted = {}
+    for it in items:
+        for name in [it["name"], *(it.get("also_known_as") or [])]:
+            key = key_of(name)
+            if len(key) >= 4:
+                wanted.setdefault(key, None)
+    if not wanted:
+        return 0
+    c = _duck()
+    try:
+        cur = c.execute("SELECT * FROM read_parquet(?) WHERE key IN (SELECT unnest(?::VARCHAR[]))", [idx.as_posix(), list(wanted)])
+        cols = [d[0] for d in cur.description]
+        by_key = {}
+        for r in cur.fetchall():
+            d = dict(zip(cols, r))
+            by_key.setdefault(d.pop("key"), []).append(d)
+    finally:
+        c.close()
+    city_l = city.lower()
+
+    def pick(cands, key):  # same rules as match()
+        local = [r for r in cands if city_l in (r["address"] or "").lower()]
+        pool = local or cands
+        live = [r for r in pool if not closed(r["status"])] or pool
+        if len(live) == 1 and (local or len(key) >= 8):
+            return live[0]
+        return None
+
+    n = 0
+    for it in items:
+        for name in [it["name"], *(it.get("also_known_as") or [])]:
+            key = key_of(name)
+            hit = pick(by_key.get(key, []), key) if len(key) >= 4 else None
+            if hit:
+                it["mca"] = _record(hit)
+                n += 1
+                break
+    return n

@@ -8,8 +8,10 @@ requires-python = ">=3.10"
 readme = "README.md"
 dynamic = ["version"]
 dependencies = [
-    # duckdb, httpx, phonenumbers and openpyxl come with Frappe; use its versions.
+    # phonenumbers and openpyxl come with Frappe; duckdb and httpx do not on Frappe v16.
     "dnspython>=2.6",
+    "duckdb>=1.1",
+    "httpx>=0.27",
 ]
 
 [project.optional-dependencies]

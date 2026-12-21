@@ -20,48 +20,76 @@ class LeadAISearch {
 		this.page = page;
 		this.rows = [];
 		this.ticked = new Set();
+		this.cats = new Set();
 		this.shown = 100;
 		this.run = 0;
 		this.search = null;
+		$(page.wrapper).closest(".page-container").addClass("leadai-page");
+		const sec = (key, title, body, open = true) => `<section class="la-sec ${open ? "open" : ""}" data-sec="${key}">
+			<button type="button" class="la-sec-h">${title}<span class="la-caret"></span></button>
+			<div class="la-sec-b">${body}</div></section>`;
+		const tog = (k, label) => `<label class="la-tog"><input type="checkbox" data-f="${k}"><span>${label}</span></label>`;
 		this.$ = $(`<div class="leadai">
-			<div class="la-form">
-				<div><label>${__("State")}</label><select class="form-control" data-f="state"></select></div>
-				<div><label>${__("City")}</label><select class="form-control" data-f="city"></select></div>
-				<div><label>${__("Area")}</label><select class="form-control" data-f="area"></select></div>
-				<div><label>${__("Industry")}</label><select class="form-control" data-f="industry"></select></div>
-				<div><label>${__("Or type your own")}</label><input class="form-control" data-f="custom" maxlength="100" placeholder="${__("e.g. bearing, pump")}"></div>
-			</div>
-			<div class="la-status" role="status">${__("Choose a place and an industry, then press Find.")}</div>
-			<div class="la-res" hidden>
-				<div class="la-bar">
-					<input type="search" class="form-control" data-f="q" placeholder="${__("Filter results")}">
-					<label><input type="checkbox" data-f="fe">${__("Has email")}</label>
-					<label><input type="checkbox" data-f="fp">${__("Has phone")}</label>
-					<label><input type="checkbox" data-f="fc">${__("Has contact person")}</label>
-					<label><input type="checkbox" data-f="fn">${__("Not in ERPNext yet")}</label>
-					<select class="form-control input-xs" data-f="ft" style="max-width:170px">
-						<option value="">${__("Any trust level")}</option>
-						<option value="Likely">${__("Likely or better")}</option>
-						<option value="Verified">${__("Verified or better")}</option>
-						<option value="Confirmed">${__("Confirmed only")}</option>
-					</select>
-					<label><input type="checkbox" data-f="fx" checked>${__("Hide closed")}</label>
-					<label><input type="checkbox" data-f="fr">${__("Hide register-only")}</label>
-					<span class="la-count text-muted"></span>
+			<aside class="la-side">
+				<div class="la-fhead">
+					<span class="la-fcount">${__("No filters")}</span>
+					<button type="button" class="btn btn-link btn-xs la-clear">${__("Clear")}</button>
 				</div>
-				<div class="la-map"></div>
+				<div class="la-scroll">
+					<div class="la-group">${__("Search")}</div>
+					${sec("place", __("Location"), `
+						<label>${__("State")}</label><select class="form-control input-xs" data-f="state"></select>
+						<label>${__("City")}</label><select class="form-control input-xs" data-f="city"></select>
+						<label>${__("Area")}</label><select class="form-control input-xs" data-f="area"></select>`)}
+					${sec("ind", __("Industry"), `
+						<select class="form-control input-xs" data-f="industry"></select>
+						<label>${__("Or type your own")}</label>
+						<input class="form-control input-xs" data-f="custom" maxlength="100" placeholder="${__("e.g. bearing, pump")}">`)}
+					<button type="button" class="btn btn-primary btn-sm la-find">${__("Find companies")}</button>
+					<div class="la-group">${__("Refine results")}</div>
+					${sec("q", __("Keyword"), `<input type="search" class="form-control input-xs" data-f="q" placeholder="${__("Name, phone, email, product…")}">`)}
+					${sec("has", __("Contact details"), tog("fp", __("Has phone")) + tog("fe", __("Has email")) + tog("fc", __("Has contact person"))
+						+ tog("fw", __("Has website")) + tog("fn", __("Not in ERPNext yet")))}
+					${sec("trust", __("Trust"), `<select class="form-control input-xs" data-f="ft">
+							<option value="">${__("Any trust level")}</option>
+							<option value="Likely">${__("Likely or better")}</option>
+							<option value="Verified">${__("Verified or better")}</option>
+							<option value="Confirmed">${__("Confirmed only")}</option>
+						</select>
+						<label class="la-tog"><input type="checkbox" data-f="fx" checked><span>${__("Hide closed")}</span></label>
+						${tog("fr", __("Hide register-only"))}`)}
+					${sec("cat", __("Category"), `<input type="search" class="form-control input-xs" data-f="catq" placeholder="${__("Search categories")}">
+						<div class="la-cats"><span class="text-muted">${__("Run a search first")}</span></div>`)}
+				</div>
+			</aside>
+			<main class="la-main">
+				<div class="la-head">
+					<div class="la-title"><span class="la-total">0</span> ${__("companies")} <span class="la-count text-muted"></span></div>
+					<div class="la-actions">
+						<button type="button" class="btn btn-default btn-xs la-mapbtn">${frappe.utils.icon("map-pin", "sm")} ${__("Map")}</button>
+						<button type="button" class="btn btn-default btn-xs la-csv" title="${__("Download CSV")}">${frappe.utils.icon("download", "sm")}</button>
+						<button type="button" class="btn btn-primary btn-xs la-leads">${__("Create Leads")}</button>
+					</div>
+				</div>
+				<div class="la-status" role="status">${__("Choose a place and an industry on the left.")}</div>
+				<div class="la-pills"></div>
+				<div class="la-map" hidden></div>
 				<div class="la-wrap"><table>
-					<thead><tr><th><input type="checkbox" data-f="all" title="${__("Tick all shown")}"></th><th>${__("Company")}</th><th>${__("Trust")}</th><th>${__("Contact person")}</th><th>${__("Phone")}</th><th>${__("Email")}</th><th>${__("Website")}</th><th>${__("Address")}</th></tr></thead>
-					<tbody></tbody>
-				</table></div>
-				<button class="btn btn-default btn-sm la-more">${__("Show more")}</button>
-			</div>
+					<thead><tr><th><input type="checkbox" data-f="all" title="${__("Tick all shown")}"></th><th>${__("Company")}</th><th>${__("Trust")}</th><th>${__("Contact person")}</th><th>${__("Phone")}</th><th>${__("Email")}</th><th>${__("Website")}</th><th>${__("Location")}</th></tr></thead>
+					<tbody><tr><td colspan="8" class="la-empty">${__("Results will show here.")}</td></tr></tbody>
+				</table>
+				<button class="btn btn-default btn-sm la-more" hidden>${__("Show more")}</button></div>
+			</main>
 		</div>`).appendTo(page.main);
 
-		page.set_primary_action(__("Find"), () => this.find(), "search");
-		this.leadBtn = page.set_secondary_action(__("Create Leads"), () => this.createLeads());
+		this.leadBtn = this.$.find(".la-leads").on("click", () => this.createLeads());
+		this.$.find(".la-find").on("click", () => this.find());
+		this.$.find(".la-csv").on("click", () => this.csv());
+		this.$.find(".la-mapbtn").on("click", () => this.toggleMap());
+		this.$.find(".la-clear").on("click", () => this.clearFilters());
+		this.$.on("click", ".la-sec-h", (e) => $(e.currentTarget).parent().toggleClass("open"));
 		page.add_inner_button(__("Check again"), () => this.recheck());
-		page.add_menu_item(__("Download CSV"), () => this.csv());
+		page.add_menu_item(__("Instant finder"), () => frappe.set_route("leadai-finder"));
 		page.add_menu_item(__("Stop search"), () => this.stop());
 		page.add_menu_item(__("Past searches"), () => frappe.set_route("List", "LeadAI Search"));
 		page.add_menu_item(__("All companies"), () => frappe.set_route("List", "LeadAI Company"));
@@ -69,7 +97,16 @@ class LeadAISearch {
 
 		this.f("state").on("change", () => this.loadCities());
 		this.f("city").on("change", () => this.loadAreas());
-		for (const k of ["q", "fe", "fp", "fc", "fn", "ft", "fx", "fr"]) this.f(k).on("input change", () => { this.shown = 100; this.draw(); this.pins(); });
+		this.f("industry").on("change", () => this.f("custom").val(""));
+		this.f("custom").on("keydown", (e) => { if (e.key === "Enter") this.find(); });
+		for (const k of ["q", "fe", "fp", "fc", "fw", "fn", "ft", "fx", "fr"]) this.f(k).on("input change", () => this.refilter());
+		this.f("catq").on("input", () => this.drawCats());
+		this.$.find(".la-cats").on("click", "[data-cat]", (e) => {
+			const c = e.currentTarget.dataset.cat;
+			this.cats.has(c) ? this.cats.delete(c) : this.cats.add(c);
+			this.refilter();
+		});
+		this.$.find(".la-pills").on("click", "[data-pill]", (e) => this.dropPill(e.currentTarget.dataset.pill));
 		this.f("all").on("change", (e) => {
 			for (const r of this.filtered().slice(0, this.shown)) e.target.checked ? this.ticked.add(r.company) : this.ticked.delete(r.company);
 			this.draw();
@@ -82,6 +119,64 @@ class LeadAISearch {
 		this.$.find(".la-more").on("click", () => { this.shown += 200; this.draw(); });
 		this.updateLeadBtn();
 		this.init();
+	}
+
+	refilter() { this.shown = 100; this.draw(); this.pins(); }
+
+	autoFind() {
+		clearTimeout(this._auto);
+		this._auto = setTimeout(() => { if (this.f("city").val() && (this.f("industry").val() || this.f("custom").val())) this.find(); }, 700);
+	}
+
+	activeFilters() {
+		const out = [];
+		const q = (this.f("q").val() || "").trim();
+		if (q) out.push(["q", __("Keyword: {0}", [q])]);
+		const names = { fp: __("Has phone"), fe: __("Has email"), fc: __("Has contact person"), fw: __("Has website"), fn: __("Not in ERPNext yet") };
+		for (const k in names) if (this.f(k).prop("checked")) out.push([k, names[k]]);
+		if (this.f("ft").val()) out.push(["ft", this.f("ft").find("option:selected").text()]);
+		if (this.f("fr").prop("checked")) out.push(["fr", __("Hide register-only")]);
+		for (const c of this.cats) out.push(["cat:" + c, c]);
+		return out;
+	}
+	dropPill(key) {
+		if (key === "q") this.f("q").val("");
+		else if (key === "ft") this.f("ft").val("");
+		else if (key.startsWith("cat:")) this.cats.delete(key.slice(4));
+		else this.f(key).prop("checked", false);
+		this.refilter();
+	}
+	clearFilters() {
+		this.f("q").val("");
+		for (const k of ["fe", "fp", "fc", "fw", "fn", "fr"]) this.f(k).prop("checked", false);
+		this.f("ft").val("");
+		this.cats.clear();
+		this.refilter();
+	}
+	drawFilters() {
+		const act = this.activeFilters();
+		this.$.find(".la-fcount").text(act.length ? __("{0} filter(s)", [act.length]) : __("No filters"));
+		this.$.find(".la-clear").prop("hidden", !act.length);
+		this.$.find(".la-pills").html(act.map(([k, label]) =>
+			`<span class="la-pill">${esc(label)}<button type="button" data-pill="${esc(k)}" title="${__("Remove")}">×</button></span>`).join(""));
+		this.drawCats();
+	}
+	drawCats() {
+		const counts = {};
+		for (const r of this.rows) if (r && r.category) counts[r.category] = (counts[r.category] || 0) + 1;
+		const q = (this.f("catq").val() || "").trim().toLowerCase();
+		const list = Object.entries(counts).filter(([c]) => !q || c.toLowerCase().includes(q) || this.cats.has(c))
+			.sort((a, b) => this.cats.has(b[0]) - this.cats.has(a[0]) || b[1] - a[1]).slice(0, 40);
+		this.$.find(".la-cats").html(list.map(([c, n]) =>
+			`<button type="button" class="la-cat ${this.cats.has(c) ? "on" : ""}" data-cat="${esc(c)}"><span>${esc(c)}</span><b>${n}</b></button>`).join("")
+			|| `<span class="text-muted">${this.rows.length ? __("No categories match") : __("Run a search first")}</span>`);
+	}
+
+	toggleMap() {
+		const $m = this.$.find(".la-map");
+		$m.prop("hidden", !$m.prop("hidden"));
+		this.$.find(".la-mapbtn").toggleClass("active", !$m.prop("hidden"));
+		if (!$m.prop("hidden")) this.pins(true);
 	}
 
 	f(name) { return this.$.find(`[data-f="${name}"]`); }
@@ -129,6 +224,10 @@ class LeadAISearch {
 	async find() {
 		const args = { state: this.f("state").val(), city: this.f("city").val(), area: this.f("area").val(),
 			industry: this.f("industry").val(), custom_words: this.f("custom").val() };
+		if (!args.city || !(args.industry || args.custom_words)) { this.say(__("Pick a city and an industry first."), true); return; }
+		clearTimeout(this._auto);
+		if (this.search && this.running) this.call("stop_search", { search: this.search }).catch(() => {});
+		this.say(__("Starting search…"));
 		const name = await this.call("start_search", args);
 		this.follow(name, false);
 	}
@@ -137,8 +236,9 @@ class LeadAISearch {
 		const me = ++this.run;
 		this.search = name;
 		localStorage.setItem("leadai_last_search", name);
-		this.rows = []; this.ticked.clear(); this.shown = 100;
-		this.$.find(".la-res").prop("hidden", true);
+		this.rows = []; this.ticked.clear(); this.cats.clear(); this.shown = 100;
+		this.running = true;
+		this.draw();
 		let since = -1, sawSizes = false;
 		try {
 			while (me === this.run) {
@@ -152,11 +252,8 @@ class LeadAISearch {
 				for (const r of d.rows) this.rows[r.i] = r;
 				const first = since < 0 && this.rows.length;
 				since = d.since;
-				if (this.rows.length) {
-					this.$.find(".la-res").prop("hidden", false);
-					if (first) this.pins(true);
-					if (d.rows.length) this.draw();
-				}
+				if (first) this.pins(true);
+				if (d.rows.length) this.draw();
 				if (d.status === "Queued") this.say(__("Waiting for a free worker…"));
 				else if (d.status === "Finding") this.say(__("Finding companies. The first search in a city takes about 30 seconds."));
 				else if (d.status === "Checking websites") this.say(__("Found {0} companies. Checking websites for emails, contact names and company size: {1} of {2}.", [d.total, d.done, d.total]));
@@ -182,6 +279,7 @@ class LeadAISearch {
 		} catch (e) {
 			if (me === this.run) this.say(__("Could not load this search."), true);
 		}
+		if (me === this.run) this.running = false;
 	}
 
 	async stop() {
@@ -190,9 +288,11 @@ class LeadAISearch {
 
 	filtered() {
 		const q = (this.f("q").val() || "").trim().toLowerCase();
-		const fe = this.f("fe").prop("checked"), fp = this.f("fp").prop("checked"), fc = this.f("fc").prop("checked"), fn = this.f("fn").prop("checked");
-		const ft = TRUST.indexOf(this.f("ft").val()), fx = this.f("fx").prop("checked"), fr = this.f("fr").prop("checked");
-		return this.rows.filter((r) => r && (!fe || r.emails.length) && (!fp || r.phones.length) && (!fc || r.contact) && (!fn || !r.lead)
+		const on = (k) => this.f(k).prop("checked");
+		const ft = TRUST.indexOf(this.f("ft").val()), fx = on("fx"), fr = on("fr");
+		const fe = on("fe"), fp = on("fp"), fc = on("fc"), fw = on("fw"), fn = on("fn"), cats = this.cats;
+		return this.rows.filter((r) => r && (!fe || r.emails.length) && (!fp || r.phones.length) && (!fc || r.contact) && (!fw || r.website)
+			&& (!fn || !r.lead) && (!cats.size || cats.has(r.category))
 			&& (ft < 0 || TRUST.indexOf(r.trust) >= ft) && (!fx || r.trust !== "Closed") && (!fr || !r.registered_only)
 			&& (!q || [r.name, r.contact, r.address, r.category, ...r.emails, ...r.phones, ...r.also_known_as, ...r.products, ...r.related].join(" ").toLowerCase().includes(q)));
 	}
@@ -232,7 +332,13 @@ class LeadAISearch {
 <td>${r.phones.map((p) => this.phoneHtml(p, r.phone_info[p] || {})).join("") || "–"}</td>
 <td>${r.emails.map((e) => `<a href="mailto:${esc(e)}">${esc(e)}</a>`).join("<br>") || wait || "–"}</td>
 <td>${r.website ? `<a href="${href(r.website)}" target="_blank" rel="noopener noreferrer">${esc(r.website.replace(/^https?:\/\/(www\.)?/i, "").split("/")[0])}</a>` : "–"}${NOTE[r.site_status] ? `<small class="text-warning">${NOTE[r.site_status]}</small>` : ""}</td>
-<td>${esc(r.address)} <a href="${href(r.map)}" target="_blank" rel="noopener noreferrer">${__("Map")}</a></td></tr>`;
+<td title="${esc(r.address)}">${esc(this.place(r.address))} <a href="${href(r.map)}" target="_blank" rel="noopener noreferrer">${__("Map")}</a></td></tr>`;
+	}
+
+	place(address) {
+		// "Shop 4, Ring Road, Naroda, Ahmedabad, Gujarat 382330, India" -> "Naroda, Ahmedabad"
+		const parts = (address || "").split(",").map((x) => x.trim()).filter((x) => x && !/^india$/i.test(x) && !/\d{6}/.test(x));
+		return parts.slice(-2).join(", ");
 	}
 
 	facts(r) {
@@ -275,10 +381,12 @@ class LeadAISearch {
 	}
 
 	draw() {
-		const f = this.filtered();
-		this.$.find(".la-count").text(__("{0} of {1} companies", [f.length, this.rows.filter(Boolean).length]));
+		const f = this.filtered(), all = this.rows.filter(Boolean).length;
+		this.$.find(".la-total").text(format_number(f.length, null, 0));
+		this.$.find(".la-count").text(f.length !== all ? __("of {0}", [all]) : "");
+		this.drawFilters();
 		this.$.find("tbody").html(f.slice(0, this.shown).map((r) => this.rowHtml(r)).join("")
-			|| `<tr><td colspan="8">${__("No companies match these filters.")}</td></tr>`);
+			|| `<tr><td colspan="8" class="la-empty">${all ? __("No companies match these filters.") : this.running ? __("Searching…") : __("Results will show here.")}</td></tr>`);
 		this.$.find(".la-more").prop("hidden", f.length <= this.shown);
 		this.updateLeadBtn();
 	}
@@ -303,7 +411,8 @@ class LeadAISearch {
 
 	async pins(fit) {
 		const $map = this.$.find(".la-map");
-		if (!(await this.leaflet())) { $map.prop("hidden", true); return; }
+		if ($map.prop("hidden")) return;
+		if (!(await this.leaflet())) { $map.prop("hidden", true); this.$.find(".la-mapbtn").prop("hidden", true); return; }
 		if (!this.map) {
 			this.map = L.map($map[0], { preferCanvas: true });
 			L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap contributors" }).addTo(this.map);

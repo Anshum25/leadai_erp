@@ -1,0 +1,110 @@
+{
+ "app": "leadai_erp",
+ "creation": "2026-12-18 18:30:00.000000",
+ "docstatus": 0,
+ "doctype": "Workspace Sidebar",
+ "header_icon": "search",
+ "idx": 0,
+ "items": [
+  {
+   "child": 0,
+   "collapsible": 1,
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "Home",
+   "link_to": "LeadAI",
+   "link_type": "Workspace",
+   "show_arrow": 0,
+   "type": "Link",
+   "icon": "home"
+  },
+  {
+   "child": 0,
+   "collapsible": 1,
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "LeadAI Search",
+   "link_to": "LeadAI Search",
+   "link_type": "DocType",
+   "show_arrow": 0,
+   "type": "Link",
+   "icon": "search"
+  },
+  {
+   "child": 0,
+   "collapsible": 1,
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "LeadAI Company",
+   "link_to": "LeadAI Company",
+   "link_type": "DocType",
+   "show_arrow": 0,
+   "type": "Link",
+   "icon": "building-2"
+  },
+  {
+   "child": 0,
+   "collapsible": 1,
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "LeadAI Settings",
+   "link_to": "LeadAI Settings",
+   "link_type": "DocType",
+   "show_arrow": 0,
+   "type": "Link",
+   "icon": "settings"
+  },
+  {
+   "child": 0,
+   "collapsible": 1,
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "LeadAI Search Result",
+   "link_to": "LeadAI Search Result",
+   "link_type": "DocType",
+   "show_arrow": 0,
+   "type": "Link",
+   "icon": "list"
+  },
+  {
+   "child": 0,
+   "collapsible": 1,
+   "indent": 1,
+   "keep_closed": 0,
+   "label": "Pages",
+   "show_arrow": 0,
+   "type": "Section Break"
+  },
+  {
+   "child": 1,
+   "collapsible": 1,
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "LeadAI Finder",
+   "link_to": "leadai-finder",
+   "link_type": "Page",
+   "show_arrow": 0,
+   "type": "Link",
+   "icon": "filter"
+  },
+  {
+   "child": 1,
+   "collapsible": 1,
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "LeadAI Search",
+   "link_to": "leadai-search",
+   "link_type": "Page",
+   "show_arrow": 0,
+   "type": "Link",
+   "icon": "panel-top"
+  }
+ ],
+ "modified": "2026-12-18 18:30:00.000000",
+ "modified_by": "Administrator",
+ "module": "LeadAI",
+ "name": "LeadAI",
+ "owner": "Administrator",
+ "standard": 1,
+ "title": "LeadAI"
+}
