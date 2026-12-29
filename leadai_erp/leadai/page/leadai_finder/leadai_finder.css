@@ -94,3 +94,8 @@
 .leadai .la-regnote.err{color:var(--red-600)}
 .leadai .la-regnote a{text-decoration:underline}
 .leadai select:disabled{opacity:.55;cursor:not-allowed}
+
+/* Saved result + Load more */
+.leadai .la-saved{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 16px 0;font-size:12px;color:var(--text-muted)}
+.leadai .la-saved[hidden],.leadai .la-more[hidden]{display:none}
+.leadai .tag.new{background:var(--la-accent-50);color:var(--la-accent);border-color:var(--la-accent-100)}

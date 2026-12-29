@@ -94,6 +94,14 @@ The **Area** list shows industrial estates (GIDC, MIDC, industrial parks) first.
 OpenStreetMap with a boundary are searched by that boundary, so only companies inside the estate
 are listed; with the register, registered companies whose address names the estate are added.
 
+### LeadAI Finder: saved results
+
+Every Finder result is saved in the site database, one per place + industry (or keyword). When
+anybody searches the same filter again, the saved result is shown with its date. **Load more**
+searches the whole filter again in the background: a newer monthly map release is downloaded first
+if there is one, new companies are marked **New** and shown first, and the saved result is replaced.
+If it fails, the saved result stays.
+
 ### What it adds
 
 | Item | Purpose |
@@ -102,6 +110,7 @@ are listed; with the register, registered companies whose address names the esta
 | DocType **LeadAI Company** | Every company found, merged across searches (one row per company) |
 | DocType **LeadAI Search** | Each search and its progress |
 | DocType **LeadAI Search Result** | Which companies a search found |
+| DocType **LeadAI Saved Search** | Finder results, reused for the same filter |
 | DocType **LeadAI Phone Check** | Call results from salespeople, reused by every search |
 | Single **LeadAI Settings** | Websites checked at once, browser on/off, building sizes, data.gov.in key, Lead Source |
 | Custom fields on **Lead** | Section "LeadAI": company ID, products, phone type, map, call result and more |

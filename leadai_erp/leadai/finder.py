@@ -1,22 +1,28 @@
 """Instant company finder: filters the city's saved company data directly.
 
-Nothing is queued and no LeadAI Search is created. The only wait is the first time a city
-is used, while its company data is downloaded once (then reused for 45 days).
+The only wait is the first time a city is used, while its company data is downloaded once.
+Every result is kept in the site database (LeadAI Saved Search, one per place + industry or
+keyword) and shown again when anybody searches the same filter. "Load more" searches the whole
+filter again in the background, on the newest map data, and replaces the saved result.
 Companies are saved as LeadAI Company only when they are turned into Leads.
 """
 
 import asyncio
+import base64
 import hashlib
 import json
 import time
+import zlib
 
 import frappe
 from frappe import _
+from frappe.utils import now_datetime
 
 from .api import as_list, check_place, company_row
 
 MAX_INDUSTRIES = 10
-CACHE_FOR = 3600
+SAVED = "LeadAI Saved Search"
+REFRESH_TIMEOUT = 1800
 
 
 def cache_key(state, city):
@@ -60,32 +66,44 @@ def city_status(state, city):
 	return {"ready": False}
 
 
-def run_find(state, city, area=None, industries=None, keyword=None):
-	from leadai_erp.engine import places
+def parts_of(industries, keyword):
+	"""The filter as single searches: [(industry, ""), ..., (None, keyword)]."""
 	from leadai_erp.engine.industries import INDUSTRIES
 
-	check_place(state, city)
-	data, geo_file = city_paths(state, city)
-	if not (data.exists() and geo_file.exists()):
-		frappe.throw(_("The company data for {0} is still being prepared. Please wait a moment.").format(city))
-	industries = [i for i in as_list(industries) if i in INDUSTRIES][:MAX_INDUSTRIES]
-	keyword = (keyword or "").strip()[:100]
-	if not industries and not keyword:
-		return []
-	geo = json.loads(geo_file.read_text("utf-8"))
-	place = None
-	if area:
-		place = next((a for a in asyncio.run(places.list_areas(state, city)) if area in (a["label"], a["name"])), None)
-		if not place:
-			frappe.throw(_("Area {0} was not found in {1}").format(area, city))
+	industries = [i for i in dict.fromkeys(as_list(industries)) if i in INDUSTRIES][:MAX_INDUSTRIES]
+	keyword = " ".join((keyword or "").split())[:100]
+	return [(i, "") for i in industries] + ([(None, keyword)] if keyword else [])
 
-	rows, seen = [], set()
-	for industry, custom in [(i, "") for i in industries] + ([(None, keyword)] if keyword else []):
-		for r in cached_find(places, state, city, geo, industry, custom, area, place, data):
+
+def find_place(state, city, area):
+	from leadai_erp.engine import places
+
+	if not area:
+		return None
+	place = next((a for a in asyncio.run(places.list_areas(state, city)) if area in (a["label"], a["name"])), None)
+	if not place:
+		frappe.throw(_("Area {0} was not found in {1}").format(area, city))
+	return place
+
+
+def run_find(state, city, area=None, industries=None, keyword=None):
+	"""(companies, when the oldest part was searched, was everything already saved)."""
+	check_place(state, city)
+	rows, seen, dates, all_saved = [], set(), [], True
+	for industry, custom in parts_of(industries, keyword):
+		found, searched_on = load_saved(state, city, area, industry, custom)
+		if found is None:
+			all_saved = False
+			found = search_now(state, city, area, industry, custom)
+			searched_on = now_datetime()
+			store(state, city, area, industry, custom, found)
+		dates.append(searched_on)
+		for r in found:
 			if r["key"] not in seen:
 				seen.add(r["key"])
-				r["industry"] = industry or keyword
+				r["industry"] = industry or custom
 				rows.append(r)
+	rows.sort(key=lambda r: not r.get("new"))  # what the last "Load more" added comes first
 	if rows:
 		from leadai_erp.engine import mca
 
@@ -93,7 +111,122 @@ def run_find(state, city, area=None, industries=None, keyword=None):
 			mca.lookup(rows, state, city)  # government register: CIN, status, age, capital
 		except Exception:
 			frappe.log_error(title=_("LeadAI: register lookup failed"), message=frappe.get_traceback())
-	return rows
+	return rows, min(dates, default=None), all_saved
+
+
+def search_now(state, city, area, industry, custom):
+	"""Filter the city's company data on this server."""
+	from leadai_erp.engine import places
+
+	data, geo_file = city_paths(state, city)
+	if not (data.exists() and geo_file.exists()):
+		frappe.throw(_("The company data for {0} is still being prepared. Please wait a moment.").format(city))
+	geo = json.loads(geo_file.read_text("utf-8"))
+	return places.find_companies(state, city, geo, industry, custom, find_place(state, city, area), file=data)
+
+
+# ---------- saved results ----------
+
+def filter_key(*parts):
+	return hashlib.sha1(json.dumps([str(p or "").strip().lower() for p in parts]).encode()).hexdigest()
+
+
+def load_saved(state, city, area, industry, custom):
+	"""(companies, searched on), or (None, None) when this filter was never searched."""
+	saved = frappe.db.get_value(SAVED, filter_key(state, city, area, industry, custom), ["results", "searched_on"], as_dict=True)
+	if not saved or not saved.results:
+		return None, None
+	try:
+		return json.loads(zlib.decompress(base64.b64decode(saved.results))), saved.searched_on
+	except (ValueError, zlib.error):  # damaged: search again
+		return None, None
+
+
+def store(state, city, area, industry, custom, rows):
+	"""Keep this result. Nothing found is not kept, so half-typed keywords leave no trace."""
+	from leadai_erp.engine import places
+
+	key = filter_key(state, city, area, industry, custom)
+	exists = frappe.db.exists(SAVED, key)
+	if not rows and not exists:
+		return
+	values = {
+		"total": len(rows), "new_companies": sum(1 for r in rows if r.get("new")), "searched_on": now_datetime(),
+		"data_release": places.city_release(state, city),
+		"results": base64.b64encode(zlib.compress(json.dumps(rows, default=str).encode())).decode(),
+	}
+	if exists:
+		frappe.db.set_value(SAVED, key, values)
+	else:
+		frappe.get_doc({"doctype": SAVED, "filter_key": key, "state": state, "city": city, "area": area or None,
+						"industry": industry, "keyword": custom or None, **values}).insert(
+			ignore_permissions=True, ignore_if_duplicate=True)  # two people can search the same filter at once
+
+
+# ---------- Load more: search the whole filter again ----------
+
+def refresh_key(kind, state, city, area, industries, keyword):
+	return f"leadai-refresh-{kind}:" + filter_key(state, city, area, *sorted(str(p) for p in parts_of(industries, keyword)))
+
+
+@frappe.whitelist()
+def load_more(state, city, area=None, industries=None, keyword=None):
+	"""Search this filter again in the background; the page polls load_more_status."""
+	frappe.has_permission("LeadAI Company", "read", throw=True)
+	check_place(state, city)
+	if not parts_of(industries, keyword):
+		frappe.throw(_("Pick at least one industry or type a keyword"))
+	args = dict(state=state, city=city, area=area or None, industries=as_list(industries), keyword=keyword)
+	running = refresh_key("running", **args)
+	if not frappe.cache.get_value(running):
+		frappe.cache.delete_value(refresh_key("result", **args))
+		frappe.cache.set_value(running, 1, expires_in_sec=REFRESH_TIMEOUT)
+		try:
+			frappe.enqueue("leadai_erp.leadai.finder.refresh_saved", queue="long", timeout=REFRESH_TIMEOUT, **args)
+		except Exception:
+			frappe.cache.delete_value(running)
+			raise
+	return {"running": True}
+
+
+@frappe.whitelist()
+def load_more_status(state, city, area=None, industries=None, keyword=None):
+	"""{"running": True} or {"running": False, "error" or "note"}."""
+	frappe.has_permission("LeadAI Company", "read", throw=True)
+	args = dict(state=state, city=city, area=area or None, industries=as_list(industries), keyword=keyword)
+	if frappe.cache.get_value(refresh_key("running", **args)):
+		return {"running": True}
+	return {"running": False, **(frappe.cache.get_value(refresh_key("result", **args)) or {})}
+
+
+def refresh_saved(state, city, area=None, industries=None, keyword=None):
+	"""Background job: get the newest map data for the city, then search every part of the filter again."""
+	from leadai_erp.engine import places
+
+	args = dict(state=state, city=city, area=area, industries=industries, keyword=keyword)
+	result = {}
+	try:
+		geo = asyncio.run(places.locate_city(state, city))
+		data = places.city_file(state, city, geo)  # downloads only when a newer monthly release is out
+		if not places._current(data):
+			result["note"] = _("The newest map data could not be downloaded, so the copy on this server was searched.")
+		for industry, custom in parts_of(industries, keyword):
+			old, _when = load_saved(state, city, area, industry, custom)
+			rows = search_now(state, city, area, industry, custom)
+			if old is not None:
+				known = {r["key"] for r in old} | {r.get("id") for r in old}
+				for r in rows:
+					if r["key"] not in known and r.get("id") not in known:
+						r["new"] = True
+			store(state, city, area, industry, custom, rows)
+		frappe.db.commit()
+	except Exception as e:
+		frappe.db.rollback()  # the saved result stays as it was
+		frappe.log_error(title="LeadAI: Load more failed", message=frappe.get_traceback())
+		result = {"error": str(e)[:300] or type(e).__name__}
+	finally:
+		frappe.cache.set_value(refresh_key("result", **args), result, expires_in_sec=600)
+		frappe.cache.delete_value(refresh_key("running", **args))
 
 
 def register_status(state):
@@ -115,16 +248,6 @@ def register_status(state):
 	return {"ready": False, "downloading": not note, "note": note}
 
 
-def cached_find(places, state, city, geo, industry, custom, area, place, data):
-	"""One industry's companies, kept for an hour so ticking filters on and off is instant."""
-	key = "leadai-find:" + hashlib.sha1(json.dumps([state, city, area, industry, custom.lower(), data.stat().st_mtime]).encode()).hexdigest()
-	rows = frappe.cache.get_value(key)
-	if rows is None:
-		rows = places.find_companies(state, city, geo, industry, custom, place, file=data)
-		frappe.cache.set_value(key, rows, expires_in_sec=CACHE_FOR)
-	return [dict(r) for r in rows]
-
-
 def mark_leads(rows):
 	from .leads import LeadIndex
 
@@ -139,7 +262,7 @@ def mark_leads(rows):
 def find(state, city, area=None, industries=None, keyword=None):
 	frappe.has_permission("LeadAI Company", "read", throw=True)
 	start = time.time()
-	rows = run_find(state, city, area, industries, keyword)
+	rows, searched_on, saved = run_find(state, city, area, industries, keyword)
 	mark_leads(rows)
 	out = []
 	for r in rows:
@@ -151,13 +274,17 @@ def find(state, city, area=None, industries=None, keyword=None):
 			address=r["address"], latitude=r["lat"], longitude=r["lon"], map_url=r["map"],
 			confidence=r["confidence"], locations=r["locations"], listings=r["listings"], lead=r.get("lead")))
 		row["industry"] = r["industry"]
+		row["new"] = bool(r.get("new"))
 		m = r.get("mca")
 		row["mca"] = {"cin": m["cin"], "status": m["status"], "class": m["class"], "registered": m["registered"],
 					  "year": int(m["registered"][:4]) if (m.get("registered") or "")[:4].isdigit() else None,
 					  "paid": m["paid_capital"], "paid_value": m["paid_value"], "active": m["active"],
 					  "industry": m["industry"]} if m else None
 		out.append(row)
-	return {"rows": out, "took": round(time.time() - start, 2), "register": register_status(state)}
+	args = dict(state=state, city=city, area=area or None, industries=as_list(industries), keyword=keyword)
+	return {"rows": out, "took": round(time.time() - start, 2), "register": register_status(state),
+			"saved": saved, "searched_on": str(searched_on)[:19] if searched_on else None,
+			"refreshing": bool(frappe.cache.get_value(refresh_key("running", **args)))}
 
 
 @frappe.whitelist()
@@ -170,7 +297,7 @@ def add_leads(state, city, keys, area=None, industries=None, keyword=None):
 	keys = set(as_list(keys))
 	if not keys:
 		frappe.throw(_("Tick at least one company"))
-	rows = [r for r in run_find(state, city, area, industries, keyword) if r["key"] in keys]
+	rows = [r for r in run_find(state, city, area, industries, keyword)[0] if r["key"] in keys]
 	if not rows:
 		frappe.throw(_("These companies are no longer in the results. Please search again."))
 	place = frappe._dict(state=state, city=city)

@@ -73,6 +73,8 @@ window.LeadAIFinder = class LeadAIFinder {
 				<div class="la-loadbar"></div>
 				<div class="la-status" role="status"></div>
 				<div class="la-pills"></div>
+				<div class="la-saved" hidden><span class="la-savedon"></span>
+					<button type="button" class="btn btn-default btn-xs la-loadmore" title="${__("Search this whole filter again on the newest data")}">${__("Load more")}</button></div>
 				<div class="la-wrap"><table>
 					<thead><tr><th><input type="checkbox" data-f="all" title="${__("Tick all shown")}"></th><th>${__("Company")}</th><th>${__("Category")}</th><th>${__("Phone")}</th><th>${__("Email")}</th><th>${__("Website")}</th><th>${__("Location")}</th></tr></thead>
 					<tbody></tbody>
@@ -83,16 +85,18 @@ window.LeadAIFinder = class LeadAIFinder {
 
 		this.leadBtn = this.$.find(".la-leads").on("click", () => this.addLeads());
 		this.$.find(".la-csv").on("click", () => this.csv());
+		this.$.find(".la-loadmore").on("click", () => this.loadMore());
 		this.$.find(".la-clear").on("click", () => this.clearFilters());
 		this.$.on("click", ".la-sec-h", (e) => $(e.currentTarget).parent().toggleClass("open"));
 		page.add_menu_item(__("Deep search (checks websites for emails & contact names)"), () => frappe.set_route("leadai-search"));
+		page.add_menu_item(__("Saved searches"), () => frappe.set_route("List", "LeadAI Saved Search"));
 		page.add_menu_item(__("All saved companies"), () => frappe.set_route("List", "LeadAI Company"));
 
 		// Location, industry and keyword ask the server (fast, no queue); everything else filters in the browser.
 		this.f("state").on("change", () => this.loadCities());
 		this.f("city").on("change", () => this.loadAreas());
 		this.f("area").on("change", () => this.load());
-		this.f("keyword").on("input", () => this.load(500));
+		this.f("keyword").on("input", () => this.load(900));  // every finished search is saved, so wait until typing stops
 		this.$.find(".la-inds").on("click", "[data-ind]", (e) => {
 			const i = e.currentTarget.dataset.ind;
 			this.inds.has(i) ? this.inds.delete(i) : this.inds.add(i);
@@ -183,6 +187,7 @@ window.LeadAIFinder = class LeadAIFinder {
 	async fetch(keep = false) {
 		const me = ++this.req, a = this.args();
 		localStorage.setItem("leadai_finder", JSON.stringify({ state: a.state, city: a.city, industries: a.industries, keyword: a.keyword }));
+		this.setSaved(null);
 		if (!a.city) return;
 		if (!a.industries.length && !(a.keyword || "").trim()) {
 			this.rows = []; this.draw(); this.say(__("Pick at least one industry on the left.")); return;
@@ -202,12 +207,62 @@ window.LeadAIFinder = class LeadAIFinder {
 			if (me !== this.req) return;
 			this.rows = d.rows;
 			if (!keep) { this.ticked.clear(); this.cats.clear(); this.shown = PAGE; }
+			else {  // a company can drop out when the filter is searched again
+				const now = new Set(d.rows.map((r) => r.company));
+				for (const c of this.ticked) if (!now.has(c)) this.ticked.delete(c);
+			}
 			this.setRegister(d.register, a.state);
 			this.say(__("Found {0} companies in {1}s.", [d.rows.length, d.took]));
+			this.setSaved(d);
 			this.draw();
 			this.busy(false);
+			if (d.refreshing) this.watchMore(a);  // somebody already pressed Load more for this filter
 		} catch (e) {
 			if (me === this.req) { this.busy(false); this.say(__("Could not load companies."), true); }
+		}
+	}
+
+	setSaved(d) {
+		this.$.find(".la-saved").prop("hidden", !d);
+		if (!d) return;
+		const when = d.searched_on ? frappe.datetime.str_to_user(d.searched_on) : "";
+		const added = d.rows.filter((r) => r.new).length;
+		this.$.find(".la-savedon").text((d.saved ? __("Saved result from {0}.", [when]) : __("Searched now and saved."))
+			+ (added ? " " + __("{0} new, shown first.", [added]) : ""));
+		this.moreBusy(false);
+	}
+	moreBusy(on) {
+		this.$.find(".la-loadmore").prop("disabled", on).text(on ? __("Searching again…") : __("Load more"));
+	}
+
+	// Search the whole filter again in the background. The saved result stays on screen until it is done.
+	async loadMore() {
+		const a = this.args();
+		this.moreBusy(true);
+		try { await this.call("load_more", a); }
+		catch (e) { this.moreBusy(false); return; }
+		this.watchMore(a);
+	}
+	async watchMore(a) {
+		const same = () => JSON.stringify(this.args()) === JSON.stringify(a);
+		if (!same()) return;
+		const me = this.watch = (this.watch || 0) + 1;
+		this.moreBusy(true);
+		this.say(__("Searching again. If new map data is out, it is downloaded first, which takes about a minute…"));
+		for (;;) {
+			await new Promise((res) => setTimeout(res, 2000));
+			if (me !== this.watch || !same()) return;  // the filter was changed meanwhile
+			let st;
+			try { st = await this.call("load_more_status", a); } catch (e) { continue; }
+			if (me !== this.watch || !same()) return;
+			if (st.running) continue;
+			if (st.error) { this.moreBusy(false); this.say(__("Load more failed: {0}. The saved result is unchanged.", [st.error]), true); return; }
+			await this.fetch(true);
+			if (!same()) return;
+			const added = this.rows.filter((r) => r.new).length;
+			this.say((added ? __("{0} new companies found, {1} in total.", [added, this.rows.length])
+				: __("No new companies. All {0} are already shown.", [this.rows.length])) + (st.note ? " " + st.note : ""));
+			return;
 		}
 	}
 
@@ -342,6 +397,7 @@ window.LeadAIFinder = class LeadAIFinder {
 	}
 	rowHtml(r) {
 		const sub = [
+			r.new && `<span class="tag new">${__("New")}</span>`,
 			r.lead && `<span class="tag ok">${__("In ERPNext")}</span> <a href="/app/lead/${encodeURIComponent(r.lead)}">${esc(r.lead)}</a>`,
 			r.mca && `<span class="tag ${r.mca.active ? "ok" : "bad"}" title="${esc(r.mca.class || "")} · ${esc(r.mca.industry || "")}">${esc(r.mca.active ? __("Registered") : r.mca.status)}</span> `
 				+ [esc(r.mca.cin), r.mca.year && __("since {0}", [r.mca.year]), r.mca.paid && __("{0} paid-up", [esc(r.mca.paid)])].filter(Boolean).join(" · "),
