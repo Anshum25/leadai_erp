@@ -23,24 +23,24 @@
    "collapsible": 1,
    "indent": 0,
    "keep_closed": 0,
-   "label": "LeadAI Search",
-   "link_to": "LeadAI Search",
-   "link_type": "DocType",
-   "show_arrow": 0,
-   "type": "Link",
-   "icon": "search"
-  },
-  {
-   "child": 0,
-   "collapsible": 1,
-   "indent": 0,
-   "keep_closed": 0,
    "label": "LeadAI Company",
    "link_to": "LeadAI Company",
    "link_type": "DocType",
    "show_arrow": 0,
    "type": "Link",
    "icon": "building-2"
+  },
+  {
+   "child": 0,
+   "collapsible": 1,
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "LeadAI Search Result",
+   "link_to": "LeadAI Saved Search",
+   "link_type": "DocType",
+   "show_arrow": 0,
+   "type": "Link",
+   "icon": "list"
   },
   {
    "child": 0,
@@ -59,12 +59,12 @@
    "collapsible": 1,
    "indent": 0,
    "keep_closed": 0,
-   "label": "LeadAI Search Result",
-   "link_to": "LeadAI Search Result",
+   "label": "Mail Settings",
+   "link_to": "LeadAI Mail Account",
    "link_type": "DocType",
    "show_arrow": 0,
    "type": "Link",
-   "icon": "list"
+   "icon": "mail"
   },
   {
    "child": 0,
@@ -92,15 +92,15 @@
    "collapsible": 1,
    "indent": 0,
    "keep_closed": 0,
-   "label": "LeadAI Search",
-   "link_to": "leadai-search",
+   "label": "Mail Leads",
+   "link_to": "leadai-mail",
    "link_type": "Page",
    "show_arrow": 0,
    "type": "Link",
-   "icon": "panel-top"
+   "icon": "inbox"
   }
  ],
- "modified": "2026-12-18 18:30:00.000000",
+ "modified": "2026-12-29 20:00:00.000000",
  "modified_by": "Administrator",
  "module": "LeadAI",
  "name": "LeadAI",

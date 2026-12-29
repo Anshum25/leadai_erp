@@ -1,8 +1,7 @@
 """Instant company finder: filters the city's saved company data directly.
 
 The only wait is the first time a city is used, while its company data is downloaded once.
-Every result is kept in the site database (LeadAI Saved Search, one per place + industry or
-keyword) and shown again when anybody searches the same filter. "Load more" searches the whole
+Every result is kept in the site database (LeadAI Saved Search, one per filter) and shown again when anybody searches the same filter. "Load more" searches the whole
 filter again in the background, on the newest map data, and replaces the saved result.
 Companies are saved as LeadAI Company only when they are turned into Leads.
 """
@@ -87,22 +86,18 @@ def find_place(state, city, area):
 
 
 def run_find(state, city, area=None, industries=None, keyword=None):
-	"""(companies, when the oldest part was searched, was everything already saved)."""
+	"""(companies, when this filter was searched, was it already saved)."""
 	check_place(state, city)
-	rows, seen, dates, all_saved = [], set(), [], True
-	for industry, custom in parts_of(industries, keyword):
-		found, searched_on = load_saved(state, city, area, industry, custom)
-		if found is None:
-			all_saved = False
-			found = search_now(state, city, area, industry, custom)
-			searched_on = now_datetime()
-			store(state, city, area, industry, custom, found)
-		dates.append(searched_on)
-		for r in found:
-			if r["key"] not in seen:
-				seen.add(r["key"])
-				r["industry"] = industry or custom
-				rows.append(r)
+	parts = parts_of(industries, keyword)
+	if not parts:
+		frappe.throw(_("Pick at least one industry or type a keyword"))
+	rows, searched_on = load_saved(state, city, area, parts)
+	saved = rows is not None
+	if not saved:
+		rows, searched_on = search_filter(state, city, area, parts), now_datetime()
+		store(state, city, area, parts, rows)
+	for r in rows:
+		r.setdefault("industry", parts[0][0] or parts[0][1])  # results saved by the first version
 	rows.sort(key=lambda r: not r.get("new"))  # what the last "Load more" added comes first
 	if rows:
 		from leadai_erp.engine import mca
@@ -111,7 +106,19 @@ def run_find(state, city, area=None, industries=None, keyword=None):
 			mca.lookup(rows, state, city)  # government register: CIN, status, age, capital
 		except Exception:
 			frappe.log_error(title=_("LeadAI: register lookup failed"), message=frappe.get_traceback())
-	return rows, min(dates, default=None), all_saved
+	return rows, searched_on, saved
+
+
+def search_filter(state, city, area, parts):
+	"""Search every industry and the keyword; a company found twice is listed once."""
+	rows, seen = [], set()
+	for industry, custom in parts:
+		for r in search_now(state, city, area, industry, custom):
+			if r["key"] not in seen:
+				seen.add(r["key"])
+				r["industry"] = industry or custom
+				rows.append(r)
+	return rows
 
 
 def search_now(state, city, area, industry, custom):
@@ -131,9 +138,15 @@ def filter_key(*parts):
 	return hashlib.sha1(json.dumps([str(p or "").strip().lower() for p in parts]).encode()).hexdigest()
 
 
-def load_saved(state, city, area, industry, custom):
+def saved_key(state, city, area, parts):
+	"""The same for everybody who picks the same filter, in any order."""
+	industries = sorted(i for i, _k in parts if i)
+	return filter_key(state, city, area, *(industries or [""]), next((k for _i, k in parts if k), ""))
+
+
+def load_saved(state, city, area, parts):
 	"""(companies, searched on), or (None, None) when this filter was never searched."""
-	saved = frappe.db.get_value(SAVED, filter_key(state, city, area, industry, custom), ["results", "searched_on"], as_dict=True)
+	saved = frappe.db.get_value(SAVED, saved_key(state, city, area, parts), ["results", "searched_on"], as_dict=True)
 	if not saved or not saved.results:
 		return None, None
 	try:
@@ -142,25 +155,41 @@ def load_saved(state, city, area, industry, custom):
 		return None, None
 
 
-def store(state, city, area, industry, custom, rows):
-	"""Keep this result. Nothing found is not kept, so half-typed keywords leave no trace."""
+def filter_title(industries, keyword, area, city):
+	what = ", ".join([*industries, *([f'"{keyword}"'] if keyword else [])])
+	return f"{what} - {area + ', ' if area else ''}{city}"[:255]
+
+
+def store(state, city, area, parts, rows):
+	"""Keep this result. A keyword that finds nothing is not kept: it is often half typed."""
 	from leadai_erp.engine import places
 
-	key = filter_key(state, city, area, industry, custom)
+	key = saved_key(state, city, area, parts)
+	industries, keyword = [i for i, _k in parts if i], next((k for _i, k in parts if k), None)
 	exists = frappe.db.exists(SAVED, key)
-	if not rows and not exists:
+	if not rows and keyword and not exists:
 		return
 	values = {
 		"total": len(rows), "new_companies": sum(1 for r in rows if r.get("new")), "searched_on": now_datetime(),
-		"data_release": places.city_release(state, city),
+		"searched_by": frappe.session.user, "data_release": places.city_release(state, city),
 		"results": base64.b64encode(zlib.compress(json.dumps(rows, default=str).encode())).decode(),
 	}
 	if exists:
 		frappe.db.set_value(SAVED, key, values)
 	else:
-		frappe.get_doc({"doctype": SAVED, "filter_key": key, "state": state, "city": city, "area": area or None,
-						"industry": industry, "keyword": custom or None, **values}).insert(
+		frappe.get_doc({"doctype": SAVED, "filter_key": key, "title": filter_title(industries, keyword, area, city), "state": state,
+						"city": city, "area": area or None, "industry": "\n".join(industries), "keyword": keyword, **values}).insert(
 			ignore_permissions=True, ignore_if_duplicate=True)  # two people can search the same filter at once
+
+
+@frappe.whitelist()
+def saved_filter(name):
+	"""The filter of one LeadAI Search Result row, to show it on the Finder page."""
+	frappe.has_permission(SAVED, "read", throw=True)
+	s = frappe.db.get_value(SAVED, name, ["state", "city", "area", "industry", "keyword"], as_dict=True)
+	if not s:
+		return None
+	return {"state": s.state, "city": s.city, "area": s.area, "industries": (s.industry or "").splitlines(), "keyword": s.keyword or ""}
 
 
 # ---------- Load more: search the whole filter again ----------
@@ -200,7 +229,7 @@ def load_more_status(state, city, area=None, industries=None, keyword=None):
 
 
 def refresh_saved(state, city, area=None, industries=None, keyword=None):
-	"""Background job: get the newest map data for the city, then search every part of the filter again."""
+	"""Background job: get the newest map data for the city, then search the whole filter again."""
 	from leadai_erp.engine import places
 
 	args = dict(state=state, city=city, area=area, industries=industries, keyword=keyword)
@@ -210,15 +239,15 @@ def refresh_saved(state, city, area=None, industries=None, keyword=None):
 		data = places.city_file(state, city, geo)  # downloads only when a newer monthly release is out
 		if not places._current(data):
 			result["note"] = _("The newest map data could not be downloaded, so the copy on this server was searched.")
-		for industry, custom in parts_of(industries, keyword):
-			old, _when = load_saved(state, city, area, industry, custom)
-			rows = search_now(state, city, area, industry, custom)
-			if old is not None:
-				known = {r["key"] for r in old} | {r.get("id") for r in old}
-				for r in rows:
-					if r["key"] not in known and r.get("id") not in known:
-						r["new"] = True
-			store(state, city, area, industry, custom, rows)
+		parts = parts_of(industries, keyword)
+		old, _when = load_saved(state, city, area, parts)
+		rows = search_filter(state, city, area, parts)
+		if old is not None:
+			known = {r["key"] for r in old} | {r.get("id") for r in old}
+			for r in rows:
+				if r["key"] not in known and r.get("id") not in known:
+					r["new"] = True
+		store(state, city, area, parts, rows)
 		frappe.db.commit()
 	except Exception as e:
 		frappe.db.rollback()  # the saved result stays as it was

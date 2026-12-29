@@ -1,4 +1,4 @@
-"""Server methods used by the LeadAI Search page."""
+"""Server methods shared by the LeadAI pages, and the website-checking search (no page uses it now)."""
 
 import asyncio
 import json

@@ -1,0 +1,195 @@
+{
+ "actions": [],
+ "autoname": "hash",
+ "creation": "2026-12-29 18:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "account",
+  "sender_key",
+  "person",
+  "company_name",
+  "email_id",
+  "phones",
+  "website",
+  "city",
+  "column_break_1",
+  "status",
+  "strength",
+  "source",
+  "reasons",
+  "lead",
+  "received_on",
+  "mails",
+  "mail_section",
+  "subject",
+  "mail_text"
+ ],
+ "fields": [
+  {
+   "fieldname": "account",
+   "fieldtype": "Link",
+   "label": "Mailbox",
+   "options": "LeadAI Mail Account",
+   "read_only": 1,
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "sender_key",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Sender",
+   "length": 255,
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "person",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Name"
+  },
+  {
+   "fieldname": "company_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Company"
+  },
+  {
+   "fieldname": "email_id",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Email",
+   "length": 255
+  },
+  {
+   "fieldname": "phones",
+   "fieldtype": "Small Text",
+   "label": "Phones"
+  },
+  {
+   "fieldname": "website",
+   "fieldtype": "Data",
+   "label": "Website",
+   "length": 255
+  },
+  {
+   "fieldname": "city",
+   "fieldtype": "Data",
+   "label": "City"
+  },
+  {
+   "fieldname": "column_break_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "New",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Status",
+   "options": "New\nAdded\nIgnored"
+  },
+  {
+   "fieldname": "strength",
+   "fieldtype": "Select",
+   "label": "Strength",
+   "options": "Strong\nPossible",
+   "read_only": 1
+  },
+  {
+   "fieldname": "source",
+   "fieldtype": "Data",
+   "label": "Came through",
+   "read_only": 1
+  },
+  {
+   "fieldname": "reasons",
+   "fieldtype": "Small Text",
+   "label": "Why",
+   "read_only": 1
+  },
+  {
+   "fieldname": "lead",
+   "fieldtype": "Link",
+   "label": "Lead",
+   "options": "Lead",
+   "read_only": 1
+  },
+  {
+   "fieldname": "received_on",
+   "fieldtype": "Datetime",
+   "label": "Last mail",
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "mails",
+   "fieldtype": "Int",
+   "label": "Enquiry mails",
+   "read_only": 1
+  },
+  {
+   "fieldname": "mail_section",
+   "fieldtype": "Section Break",
+   "label": "Mail"
+  },
+  {
+   "fieldname": "subject",
+   "fieldtype": "Data",
+   "label": "Subject",
+   "length": 300,
+   "read_only": 1
+  },
+  {
+   "fieldname": "mail_text",
+   "fieldtype": "Long Text",
+   "label": "Text",
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-29 18:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "LeadAI",
+ "name": "LeadAI Mail Lead",
+ "naming_rule": "Random",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 0,
+   "delete": 1,
+   "if_owner": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "write": 1
+  },
+  {
+   "create": 0,
+   "delete": 1,
+   "if_owner": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Sales Manager",
+   "write": 1
+  },
+  {
+   "create": 0,
+   "delete": 1,
+   "if_owner": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Sales User",
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 0
+}

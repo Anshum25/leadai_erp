@@ -1,0 +1,35 @@
+.lamail{--lm:#6d4aff;background:var(--card-bg);border:1px solid var(--border-color);border-radius:12px;overflow:hidden}
+.lamail .lm-boxes{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--border-color)}
+.lamail .lm-box{border:1px solid var(--border-color);border-radius:8px;padding:4px 10px;font-size:12px;color:var(--text-muted)}
+.lamail .lm-box a{color:var(--text-color);font-weight:600}
+.lamail .lm-box.bad{border-color:var(--red-600);color:var(--red-600)}
+.lamail .lm-bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:10px 16px}
+.lamail .lm-tabs{display:flex;gap:4px}
+.lamail .lm-tabs button{all:unset;cursor:pointer;padding:4px 10px;border-radius:6px;font-size:13px;color:var(--text-muted)}
+.lamail .lm-tabs button.on{background:#f1edff;color:var(--lm);font-weight:600}
+.lamail .lm-tabs button:focus-visible,.lamail .lm-mail:focus-visible{outline:2px solid var(--lm)}
+.lamail .lm-q{max-width:280px}
+.lamail .lm-strong{display:flex;align-items:center;gap:6px;margin:0;font-size:13px;color:var(--text-muted)}
+.lamail .lm-strong input{margin:0}
+.lamail .lm-actions{margin-left:auto;display:flex;gap:8px}
+.lamail .lm-wrap{overflow-x:auto}
+.lamail table{width:100%;min-width:900px;border-collapse:collapse}
+.lamail th,.lamail td{padding:10px 12px;border-top:1px solid var(--border-color);text-align:left;vertical-align:top;font-size:13px;overflow-wrap:anywhere}
+.lamail th{font-size:12px;font-weight:500;color:var(--text-muted);background:var(--subtle-fg)}
+.lamail th:first-child,.lamail td:first-child{width:36px;padding-right:0}
+.lamail th:nth-child(2){width:19%}
+.lamail th:nth-child(3){width:19%}
+.lamail th:nth-child(5){width:10%}
+.lamail th:nth-child(6){width:13%}
+.lamail td a{color:var(--text-color)}
+.lamail td small{display:block;margin-top:3px;font-size:11.5px;color:var(--text-muted)}
+.lamail input[type=checkbox]{accent-color:var(--lm)}
+.lamail .lm-mail{all:unset;cursor:pointer;display:block;width:100%}
+.lamail .lm-mail b{display:block;font-weight:600;color:var(--text-color)}
+.lamail .lm-mail span{color:var(--text-muted)}
+.lamail .lm-mail span.full{white-space:pre-wrap;color:var(--text-color)}
+.lamail .tag{display:inline-block;border:1px solid var(--border-color);border-radius:4px;padding:0 5px;font-size:11px;color:var(--text-muted)}
+.lamail .tag.ok{background:var(--green-50);color:var(--green-700);border-color:var(--green-100)}
+.lamail .lm-empty{width:100%;padding:48px 16px;text-align:center;color:var(--text-muted)}
+.lamail .lm-empty p{max-width:520px;margin:8px auto 16px}
+.lamail .lm-empty .lm-note{font-size:12px;margin-top:16px}

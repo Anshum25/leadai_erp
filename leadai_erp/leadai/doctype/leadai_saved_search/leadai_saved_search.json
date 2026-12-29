@@ -2,11 +2,12 @@
  "actions": [],
  "autoname": "field:filter_key",
  "creation": "2026-12-29 12:00:00.000000",
- "description": "Results of LeadAI Finder searches, reused when the same filter is searched again. Safe to delete.",
+ "description": "Every filter searched on LeadAI Finder with its companies, shown again when the same filter is searched. Safe to delete.",
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
   "filter_key",
+  "title",
   "state",
   "city",
   "area",
@@ -17,6 +18,7 @@
   "total",
   "new_companies",
   "column_break_2",
+  "searched_by",
   "searched_on",
   "data_release",
   "results"
@@ -32,6 +34,14 @@
    "unique": 1
   },
   {
+   "fieldname": "title",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Filter",
+   "length": 255,
+   "read_only": 1
+  },
+  {
    "fieldname": "state",
    "fieldtype": "Data",
    "in_standard_filter": 1,
@@ -41,7 +51,6 @@
   {
    "fieldname": "city",
    "fieldtype": "Data",
-   "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "City",
    "read_only": 1
@@ -49,7 +58,6 @@
   {
    "fieldname": "area",
    "fieldtype": "Data",
-   "in_list_view": 1,
    "label": "Area",
    "read_only": 1
   },
@@ -59,10 +67,9 @@
   },
   {
    "fieldname": "industry",
-   "fieldtype": "Data",
-   "in_list_view": 1,
+   "fieldtype": "Small Text",
    "in_standard_filter": 1,
-   "label": "Industry",
+   "label": "Industries",
    "read_only": 1
   },
   {
@@ -94,6 +101,15 @@
    "fieldtype": "Column Break"
   },
   {
+   "fieldname": "searched_by",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Searched by",
+   "options": "User",
+   "read_only": 1
+  },
+  {
    "fieldname": "searched_on",
    "fieldtype": "Datetime",
    "in_list_view": 1,
@@ -119,7 +135,7 @@
  "in_create": 1,
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-29 12:00:00.000000",
+ "modified": "2026-12-29 20:00:00.000000",
  "modified_by": "Administrator",
  "module": "LeadAI",
  "name": "LeadAI Saved Search",
@@ -147,8 +163,9 @@
   }
  ],
  "row_format": "Dynamic",
- "sort_field": "modified",
+ "sort_field": "searched_on",
  "sort_order": "DESC",
  "states": [],
+ "title_field": "title",
  "track_changes": 0
 }

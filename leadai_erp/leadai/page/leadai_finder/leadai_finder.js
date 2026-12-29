@@ -2,6 +2,9 @@ frappe.pages["leadai-finder"].on_page_load = function (wrapper) {
 	const page = frappe.ui.make_app_page({ parent: wrapper, title: __("LeadAI Finder"), single_column: true });
 	wrapper.finder = new LeadAIFinder(page);
 };
+frappe.pages["leadai-finder"].on_page_show = function (wrapper) {
+	if (wrapper.finder) wrapper.finder.openSaved();
+};
 
 (() => {
 const API = "leadai_erp.leadai.finder.";
@@ -88,8 +91,7 @@ window.LeadAIFinder = class LeadAIFinder {
 		this.$.find(".la-loadmore").on("click", () => this.loadMore());
 		this.$.find(".la-clear").on("click", () => this.clearFilters());
 		this.$.on("click", ".la-sec-h", (e) => $(e.currentTarget).parent().toggleClass("open"));
-		page.add_menu_item(__("Deep search (checks websites for emails & contact names)"), () => frappe.set_route("leadai-search"));
-		page.add_menu_item(__("Saved searches"), () => frappe.set_route("List", "LeadAI Saved Search"));
+		page.add_menu_item(__("LeadAI Search Result"), () => frappe.set_route("List", "LeadAI Saved Search"));
 		page.add_menu_item(__("All saved companies"), () => frappe.set_route("List", "LeadAI Company"));
 
 		// Location, industry and keyword ask the server (fast, no queue); everything else filters in the browser.
@@ -101,7 +103,7 @@ window.LeadAIFinder = class LeadAIFinder {
 			const i = e.currentTarget.dataset.ind;
 			this.inds.has(i) ? this.inds.delete(i) : this.inds.add(i);
 			this.drawInds();
-			this.load(250);
+			this.load(1000);  // every finished search is saved, so wait until the ticking stops
 		});
 		this.f("indq").on("input", () => this.drawInds());
 		for (const k of ["q", "fe", "fp", "fm", "fw", "fn", "rg", "ra", "rc"]) this.f(k).on("input change", () => this.refilter());
@@ -147,36 +149,54 @@ window.LeadAIFinder = class LeadAIFinder {
 			industries: [...this.inds], keyword: this.f("keyword").val() };
 	}
 
+	// The page opens empty: nothing is searched until the user picks a filter.
 	async init() {
-		this.opt = await frappe.call({ method: "leadai_erp.leadai.api.get_options" }).then((r) => r.message);
-		this.fill(this.f("state"), Object.keys(this.opt.states));
-		this.inds.add(this.opt.industries[0]);
+		this.ready = frappe.call({ method: "leadai_erp.leadai.api.get_options" }).then((r) => {
+			this.opt = r.message;
+			this.fill(this.f("state"), Object.keys(this.opt.states), __("Select state"));
+			this.reset();
+		});
+	}
+	reset() {
+		this.f("state").val("");
+		this.f("keyword").val("");
+		this.inds.clear();
 		this.drawInds();
-		const saved = JSON.parse(localStorage.getItem("leadai_finder") || "null");
-		if (saved && this.opt.states[saved.state]) {
-			this.f("state").val(saved.state);
-			this.inds = new Set((saved.industries || []).filter((i) => this.opt.industries.includes(i)));
-			this.f("keyword").val(saved.keyword || "");
-			this.drawInds();
-			this.loadCities(saved.city);
-		} else {
-			this.f("state").val("Gujarat");
-			this.loadCities("Ahmedabad");
-		}
+		this.setRegister({}, "");
+		this.loadCities();
 	}
-	loadCities(pick) {
-		this.fill(this.f("city"), this.opt.states[this.f("state").val()] || []);
+	// Opened from a row of LeadAI Search Result: /leadai-finder/<name>
+	async openSaved() {
+		const name = frappe.get_route()[1];
+		if (!name) return;
+		await this.ready;
+		const s = await this.call("saved_filter", { name });
+		if (!s || !this.opt.states[s.state]) return;
+		this.f("state").val(s.state);
+		this.f("keyword").val(s.keyword);
+		this.inds = new Set(s.industries);
+		this.drawInds();
+		this.loadCities(s.city, s.area);
+	}
+	loadCities(pick, area) {
+		this.fill(this.f("city"), this.opt.states[this.f("state").val()] || [], __("Select city"));
 		if (pick) this.f("city").val(pick);
-		this.loadAreas();
+		this.loadAreas(area);
 	}
-	async loadAreas() {
+	async loadAreas(area) {
 		const state = this.f("state").val(), city = this.f("city").val();
 		this.fill(this.f("area"), [], __("Whole city"));
+		if (area) this.f("area").append(new Option(area, area, true, true));  // the full list may still be loading
 		this.load();
+		if (!city) return;
 		let list = [];
 		try { list = await frappe.call({ method: "leadai_erp.leadai.api.get_areas", args: { state, city }, freeze: false }).then((r) => r.message || []); }
 		catch (e) { list = []; }
-		if (state === this.f("state").val() && city === this.f("city").val() && !this.f("area").val()) this.fillAreas(list, __("Whole city"));
+		if (state === this.f("state").val() && city === this.f("city").val()) {
+			const now = this.f("area").val();
+			this.fillAreas(list, __("Whole city"));
+			if (now) this.f("area").val(now);
+		}
 	}
 
 	// Ask the server for companies matching location + industry. Debounced, and older answers are dropped.
@@ -186,11 +206,11 @@ window.LeadAIFinder = class LeadAIFinder {
 	}
 	async fetch(keep = false) {
 		const me = ++this.req, a = this.args();
-		localStorage.setItem("leadai_finder", JSON.stringify({ state: a.state, city: a.city, industries: a.industries, keyword: a.keyword }));
 		this.setSaved(null);
-		if (!a.city) return;
-		if (!a.industries.length && !(a.keyword || "").trim()) {
-			this.rows = []; this.draw(); this.say(__("Pick at least one industry on the left.")); return;
+		if (!a.city || (!a.industries.length && !(a.keyword || "").trim())) {
+			this.rows = []; this.ticked.clear(); this.cats.clear(); this.draw(); this.busy(false);
+			this.say(!a.city ? __("Choose a state and city on the left.") : __("Pick at least one industry on the left."));
+			return;
 		}
 		this.busy(true);
 		try {
@@ -320,10 +340,7 @@ window.LeadAIFinder = class LeadAIFinder {
 		for (const k of ["fe", "fp", "fm", "fw", "fn"]) this.f(k).prop("checked", false);
 		for (const k of ["rg", "ra", "rc"]) this.f(k).val("");
 		this.cats.clear();
-		const reload = this.f("area").val() || (this.f("keyword").val() || "").trim();
-		this.f("area").val("");
-		this.f("keyword").val("");
-		reload ? this.load() : this.refilter();
+		this.reset();
 	}
 
 	chips($el, entries, selected, attr, empty) {
@@ -371,13 +388,14 @@ window.LeadAIFinder = class LeadAIFinder {
 		this.$.find('[data-f="rg"], [data-f="ra"], [data-f="rc"]').prop("disabled", !ready);
 		const matched = this.rows.filter((r) => r.mca).length;
 		let note;
-		if (ready) note = __("{0} register: {1} companies (government data of {2}). {3} of the {4} found here are registered.",
+		if (!state) note = __("Choose a state and city first.");
+		else if (ready) note = __("{0} register: {1} companies (government data of {2}). {3} of the {4} found here are registered.",
 			[esc(state), format_number(this.register.rows || 0, null, 0), esc(this.register.updated || "?"), matched, this.rows.length]);
 		else if (this.register.no_key) note = __("Add your free data.gov.in API key in {0} to use these filters.",
 			[`<a href="/app/leadai-settings">${__("LeadAI Settings")}</a>`]);
 		else if (this.register.downloading) note = __("Getting the {0} company register in the background. This happens once a month and takes a few minutes; these filters switch on by themselves.", [esc(state)]);
 		else note = esc(this.register.note || __("The register is not available for {0} yet.", [state]));
-		this.$.find(".la-regnote").html(note).toggleClass("err", !ready && !this.register.no_key && !this.register.downloading);
+		this.$.find(".la-regnote").html(note).toggleClass("err", !!state && !ready && !this.register.no_key && !this.register.downloading);
 		clearTimeout(this._reg);
 		if (!ready && this.register.downloading) this._reg = setTimeout(() => this.pollRegister(state), 20000);
 	}

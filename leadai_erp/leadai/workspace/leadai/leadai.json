@@ -1,7 +1,7 @@
 {
  "app": "leadai_erp",
  "charts": [],
- "content": "[{\"id\": \"lai_h1\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Find leads</b></span>\", \"col\": 12}}, {\"id\": \"lai_s1\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Find companies\", \"col\": 4}}, {\"id\": \"lai_s2\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"LeadAI Leads\", \"col\": 4}}, {\"id\": \"lai_s3\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Companies found\", \"col\": 4}}, {\"id\": \"lai_s4\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Past searches\", \"col\": 4}}, {\"id\": \"lai_s5\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"LeadAI Settings\", \"col\": 4}}]",
+ "content": "[{\"id\": \"lai_h1\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Find leads</b></span>\", \"col\": 12}}, {\"id\": \"lai_s1\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Find companies\", \"col\": 4}}, {\"id\": \"lai_s6\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Mail Leads\", \"col\": 4}}, {\"id\": \"lai_s2\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"LeadAI Leads\", \"col\": 4}}, {\"id\": \"lai_s3\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Companies found\", \"col\": 4}}, {\"id\": \"lai_s4\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"LeadAI Search Result\", \"col\": 4}}, {\"id\": \"lai_s5\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"LeadAI Settings\", \"col\": 4}}]",
  "creation": "2026-12-09 12:00:00.000000",
  "custom_blocks": [],
  "docstatus": 0,
@@ -14,7 +14,7 @@
  "is_hidden": 0,
  "label": "LeadAI",
  "links": [],
- "modified": "2026-12-09 12:00:00.000000",
+ "modified": "2026-12-29 20:00:00.000000",
  "modified_by": "Administrator",
  "module": "LeadAI",
  "name": "LeadAI",
@@ -31,7 +31,14 @@
    "color": "Blue",
    "doc_view": "",
    "label": "Find companies",
-   "link_to": "leadai-search",
+   "link_to": "leadai-finder",
+   "type": "Page"
+  },
+  {
+   "color": "Blue",
+   "doc_view": "",
+   "label": "Mail Leads",
+   "link_to": "leadai-mail",
    "type": "Page"
   },
   {
@@ -52,8 +59,8 @@
   {
    "color": "Grey",
    "doc_view": "List",
-   "label": "Past searches",
-   "link_to": "LeadAI Search",
+   "label": "LeadAI Search Result",
+   "link_to": "LeadAI Saved Search",
    "type": "DocType"
   },
   {

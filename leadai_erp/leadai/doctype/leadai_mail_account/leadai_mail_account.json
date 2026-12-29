@@ -1,0 +1,191 @@
+{
+ "actions": [],
+ "autoname": "hash",
+ "creation": "2026-12-29 18:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "email_id",
+  "provider",
+  "password",
+  "enabled",
+  "column_break_1",
+  "status",
+  "last_checked",
+  "last_error",
+  "help",
+  "advanced_section",
+  "imap_host",
+  "login_name",
+  "column_break_2",
+  "folder",
+  "days",
+  "last_uid",
+  "uid_validity"
+ ],
+ "fields": [
+  {
+   "fieldname": "email_id",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Email address",
+   "options": "Email",
+   "reqd": 1
+  },
+  {
+   "default": "Gmail / Google Workspace",
+   "fieldname": "provider",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Mail provider",
+   "options": "Gmail / Google Workspace\nZoho Mail (India)\nZoho Mail (India, company domain)\nZoho Mail\nZoho Mail (company domain)\nYahoo Mail\nHostinger\nOther",
+   "reqd": 1
+  },
+  {
+   "description": "Stored encrypted. Used only to read this mailbox.",
+   "fieldname": "password",
+   "fieldtype": "Password",
+   "label": "App password",
+   "reqd": 1
+  },
+  {
+   "default": "1",
+   "description": "Every 15 minutes.",
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Check this mailbox automatically"
+  },
+  {
+   "fieldname": "column_break_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "Not connected",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Status",
+   "no_copy": 1,
+   "options": "Not connected\nConnected\nLogin failed\nNot reachable",
+   "read_only": 1
+  },
+  {
+   "fieldname": "last_checked",
+   "fieldtype": "Datetime",
+   "in_list_view": 1,
+   "label": "Last checked",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "depends_on": "last_error",
+   "fieldname": "last_error",
+   "fieldtype": "Small Text",
+   "label": "Last problem",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "help",
+   "fieldtype": "HTML"
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "advanced_section",
+   "fieldtype": "Section Break",
+   "label": "Advanced"
+  },
+  {
+   "depends_on": "eval:doc.provider=='Other'",
+   "description": "Port 993 with SSL is used.",
+   "fieldname": "imap_host",
+   "fieldtype": "Data",
+   "label": "IMAP server",
+   "mandatory_depends_on": "eval:doc.provider=='Other'"
+  },
+  {
+   "description": "Only if it is different from the email address.",
+   "fieldname": "login_name",
+   "fieldtype": "Data",
+   "label": "Login name"
+  },
+  {
+   "fieldname": "column_break_2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "INBOX",
+   "fieldname": "folder",
+   "fieldtype": "Data",
+   "label": "Folder"
+  },
+  {
+   "default": "30",
+   "description": "1 to 365. At most the newest 1,000 mails are read the first time.",
+   "fieldname": "days",
+   "fieldtype": "Int",
+   "label": "Days to look back the first time"
+  },
+  {
+   "fieldname": "last_uid",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Last mail read",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "uid_validity",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Folder version",
+   "no_copy": 1,
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-29 18:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "LeadAI",
+ "name": "LeadAI Mail Account",
+ "naming_rule": "Random",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "if_owner": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "if_owner": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Sales Manager",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "if_owner": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Sales User",
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "show_title_field_in_link": 1,
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "email_id",
+ "track_changes": 0
+}

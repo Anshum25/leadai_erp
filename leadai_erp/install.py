@@ -88,6 +88,7 @@ def after_install():
 	create_custom_fields({"Lead": lead_fields(after)}, update=True)
 
 	add_source("LeadAI")
+	add_source("LeadAI Mail")  # Leads found in connected mailboxes
 
 	settings = frappe.get_single("LeadAI Settings")
 	settings.lead_source = settings.lead_source or "LeadAI"

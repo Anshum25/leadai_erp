@@ -39,20 +39,18 @@ then tick **Open JavaScript websites in a browser** in **LeadAI Settings**.
 
 ### Use
 
-1. Open **LeadAI Search** (`/app/leadai-search`, or **Find with LeadAI** on the Lead list).
-2. Choose state, city, area (optional) and industry, or type your own words. Press **Find**.
-3. Companies appear in about 30 seconds the first time a city is searched (a few seconds after
-   that). Emails and contact names fill in while websites are checked.
-4. Tick companies and press **Create Leads**.
+1. Open **LeadAI Finder** (or **Find with LeadAI** on the Lead list). It opens empty.
+2. Choose state, city, area (optional) and one or more industries, or type a business keyword.
+   Results load by themselves; the first search in a city takes about a minute.
+3. Tick companies and press **Add to Leads**.
+
+Every filter searched is kept under **LeadAI Search Result**; **Show companies** opens it again.
 
 Existing Leads are matched by LeadAI company ID, website, phone (last 10 digits) and email.
 A match only gets its empty fields filled; nothing a salesperson typed is overwritten.
 
 On a Lead, **LeadAI → Log call result** records whether the number worked. Every later search
 uses it: a number that reached the right company makes it **Confirmed**; failed numbers are flagged.
-
-Tick companies and press **Check again** to read their websites again now (otherwise a saved copy
-up to 7 days old is used).
 
 ### Trust levels
 
@@ -84,7 +82,7 @@ fields for the GST turnover slab and employees with PF.
 ### Fresh data
 
 - Map data: re-downloaded as soon as Overture publishes its monthly release.
-- Websites: read again after 7 days, or now with **Check again**.
+- Websites: a saved copy up to 7 days old is used.
 - Each listing shows who lists it (Facebook, Bing Maps…) and when that listing last changed.
 - Register: refreshed monthly from data.gov.in.
 
@@ -96,21 +94,37 @@ are listed; with the register, registered companies whose address names the esta
 
 ### LeadAI Finder: saved results
 
-Every Finder result is saved in the site database, one per place + industry (or keyword). When
+Every Finder result is saved in the site database, one per filter. When
 anybody searches the same filter again, the saved result is shown with its date. **Load more**
 searches the whole filter again in the background: a newer monthly map release is downloaded first
 if there is one, new companies are marked **New** and shown first, and the saved result is replaced.
 If it fails, the saved result stays.
 
+### Mail Leads
+
+**Mail Settings** connects a mailbox (IMAP, port 993). Saving tests the login. Every 15 minutes new
+mail is read and enquiries appear on **Mail Leads** with the person, phone, email and what they
+asked. Tick them and press **Add to Leads**; the mail text is added to the Lead as a comment.
+
+- Read-only: nothing is sent, deleted or marked as read. Attachments are not downloaded.
+- Private: each user sees only what was found in the mailboxes they connected.
+- Rules on this server decide what is an enquiry (no AI service). Other mail is not saved.
+- Gmail and Yahoo need an app password. Outlook, Hotmail and Microsoft 365 do not accept
+  passwords for IMAP any more, so they cannot be connected.
+
+The bench scheduler and the **long** queue worker must be running.
+
 ### What it adds
 
 | Item | Purpose |
 |---|---|
-| Page **LeadAI Search** | Search, map, filters, tick and create Leads |
+| Page **LeadAI Finder** | Search, filters, tick and create Leads |
 | DocType **LeadAI Company** | Every company found, merged across searches (one row per company) |
-| DocType **LeadAI Search** | Each search and its progress |
-| DocType **LeadAI Search Result** | Which companies a search found |
-| DocType **LeadAI Saved Search** | Finder results, reused for the same filter |
+| DocTypes **LeadAI Search**, **LeadAI Search Result** | Old searches from the removed LeadAI Search page |
+| DocType **LeadAI Saved Search** | Every filter searched on the Finder and its companies (**LeadAI Search Result** in the sidebar) |
+| Page **Mail Leads** | Enquiries found in the user's own mail |
+| DocType **LeadAI Mail Account** | Connected mailboxes, password encrypted |
+| DocType **LeadAI Mail Lead** | Enquiries found, one row per sender |
 | DocType **LeadAI Phone Check** | Call results from salespeople, reused by every search |
 | Single **LeadAI Settings** | Websites checked at once, browser on/off, building sizes, data.gov.in key, Lead Source |
 | Custom fields on **Lead** | Section "LeadAI": company ID, products, phone type, map, call result and more |
