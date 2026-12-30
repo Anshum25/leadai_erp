@@ -4,6 +4,7 @@
 [post_model_sync]
 # Patches added in this section will be executed after doctypes are migrated
 leadai_erp.patches.search_page_to_finder
+leadai_erp.patches.read_mail_again
 
 [post_fixture_sync]
 # Patches added in this section will be executed after fixtures and customizations are synced

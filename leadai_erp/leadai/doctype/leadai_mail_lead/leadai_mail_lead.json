@@ -7,6 +7,7 @@
  "field_order": [
   "account",
   "sender_key",
+  "mail_id",
   "person",
   "company_name",
   "email_id",
@@ -20,7 +21,6 @@
   "reasons",
   "lead",
   "received_on",
-  "mails",
   "mail_section",
   "subject",
   "mail_text"
@@ -41,6 +41,14 @@
    "hidden": 1,
    "label": "Sender",
    "length": 255,
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "mail_id",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Mail ID",
    "read_only": 1,
    "search_index": 1
   },
@@ -126,12 +134,6 @@
    "search_index": 1
   },
   {
-   "fieldname": "mails",
-   "fieldtype": "Int",
-   "label": "Enquiry mails",
-   "read_only": 1
-  },
-  {
    "fieldname": "mail_section",
    "fieldtype": "Section Break",
    "label": "Mail"
@@ -152,7 +154,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-29 18:00:00.000000",
+ "modified": "2026-12-30 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "LeadAI",
  "name": "LeadAI Mail Lead",

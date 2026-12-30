@@ -123,7 +123,7 @@ window.LeadAIMail = class LeadAIMail {
 	<span class="${open ? "full" : ""}">${esc(open ? text : text.replace(/\s+/g, " ").slice(0, 160) + (text.length > 160 ? "…" : ""))}</span></button>
 	<small>${esc(why)}</small></td>
 <td><span class="tag ${r.strength === "Strong" ? "ok" : ""}">${esc(r.strength === "Strong" ? __("Strong") : __("Possible"))}</span><small>${esc(r.source)}</small></td>
-<td>${r.received_on ? esc(frappe.datetime.str_to_user(r.received_on)) : ""}${r.mails > 1 ? `<small>${__("{0} enquiry mails", [r.mails])}</small>` : ""}</td></tr>`;
+<td>${r.received_on ? esc(frappe.datetime.str_to_user(r.received_on)) : ""}</td></tr>`;
 	}
 
 	draw() {
@@ -134,7 +134,7 @@ window.LeadAIMail = class LeadAIMail {
 		const none = this.rows.length ? __("Nothing matches.") : this.accounts.some((a) => a.checking) ? __("Reading your mail. Leads appear here as they are found…")
 			: this.status === "New" ? __("No new leads in your mail.") : __("Nothing here yet.");
 		this.$.find(".lm-wrap").html(list.length ? `<table><thead><tr><th><input type="checkbox" class="lm-all" title="${__("Tick all shown")}"></th>
-			<th>${__("Who")}</th><th>${__("Contact")}</th><th>${__("What they asked")}</th><th>${__("Match")}</th><th>${__("Last mail")}</th></tr></thead>
+			<th>${__("Who")}</th><th>${__("Contact")}</th><th>${__("What they asked")}</th><th>${__("Match")}</th><th>${__("Received")}</th></tr></thead>
 			<tbody>${list.map((r) => this.rowHtml(r)).join("")}</tbody></table>` : `<div class="lm-empty">${none}</div>`);
 		this.buttons();
 	}

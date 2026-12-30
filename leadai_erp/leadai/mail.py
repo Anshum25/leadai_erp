@@ -99,26 +99,23 @@ def read_mailbox(doc):
 
 
 def save_found(account, found):
-	"""One row per person: a later enquiry from the same sender updates it."""
+	"""One row per enquiry mail, so two enquiries from one person are both shown."""
+	if frappe.db.exists(MAIL_LEAD, {"account": account, "mail_id": found["id"]}):
+		return  # seen before (the folder was read again)
 	key = found["email"] or digits(found["phones"][0])
 	when = convert_utc_to_system_timezone(found["date"]).replace(tzinfo=None) if found["date"] else now_datetime()
-	mail = {"subject": found["subject"], "mail_text": found["text"], "received_on": when, "strength": found["strength"],
-			"source": found["source"], "reasons": "\n".join(found["reasons"])}
-	person = {"person": found["name"][:140], "company_name": found["company"], "phones": "\n".join(found["phones"]),
-			  "website": found["website"], "city": found["city"]}
-	name = frappe.db.get_value(MAIL_LEAD, {"account": account, "sender_key": key})
-	if not name:
-		frappe.get_doc({"doctype": MAIL_LEAD, "account": account, "sender_key": key, "email_id": found["email"], "status": "New",
-						"mails": 1, **person, **mail}).insert(ignore_permissions=True)
+	sender = {"account": account, "sender_key": key}
+	old = frappe.db.exists(MAIL_LEAD, {**sender, "mail_id": ["is", "not set"], "received_on": when})
+	if old:  # saved by the first version, which kept no mail ID
+		frappe.db.set_value(MAIL_LEAD, old, "mail_id", found["id"], update_modified=False)
 		return
-	row = frappe.get_doc(MAIL_LEAD, name)
-	if row.received_on and when <= frappe.utils.get_datetime(row.received_on):
-		return  # seen before (the folder was read again)
-	row.update({**{k: v for k, v in person.items() if v and not row.get(k)}, **mail, "mails": cint(row.mails) + 1})
-	if row.status == "Added":
-		row.status = "New"  # asked for something again: show it; ignored senders stay ignored
-	row.flags.ignore_links = True  # its Lead may have been deleted
-	row.save(ignore_permissions=True)
+	ignored = frappe.db.exists(MAIL_LEAD, {**sender, "status": "Ignored"})
+	frappe.get_doc({
+		"doctype": MAIL_LEAD, **sender, "mail_id": found["id"], "status": "Ignored" if ignored else "New",
+		"person": found["name"][:140], "company_name": found["company"], "email_id": found["email"], "phones": "\n".join(found["phones"]),
+		"website": found["website"], "city": found["city"], "subject": found["subject"], "mail_text": found["text"], "received_on": when,
+		"strength": found["strength"], "source": found["source"], "reasons": "\n".join(found["reasons"]),
+	}).insert(ignore_permissions=True)
 
 
 # ---------- page ----------
@@ -143,7 +140,7 @@ def overview(status="New"):
 	if status in counts:
 		mine["status"] = status
 	rows = frappe.get_all(MAIL_LEAD, mine, ["name", "account", "person", "company_name", "email_id", "phones", "website", "city", "status",
-											"strength", "source", "reasons", "received_on", "mails", "subject", "mail_text"],
+											"strength", "source", "reasons", "received_on", "subject", "mail_text"],
 						  order_by="received_on desc", limit_page_length=MAX_SHOWN)
 	index = LeadIndex()
 	for r in rows:
@@ -175,8 +172,10 @@ def set_status(names, status):
 	if status not in ("New", "Ignored"):
 		frappe.throw(_("Unknown status"))
 	names = my_rows(names)
-	for n in names:
-		frappe.db.set_value(MAIL_LEAD, n, "status", status)
+	for n in names:  # all mails of the sender move together, except those already added
+		row = frappe.db.get_value(MAIL_LEAD, n, ["account", "sender_key"], as_dict=True)
+		for same in frappe.get_all(MAIL_LEAD, {"account": row.account, "sender_key": row.sender_key, "status": ["!=", "Added"]}, pluck="name"):
+			frappe.db.set_value(MAIL_LEAD, same, "status", status)
 	return len(names)
 
 

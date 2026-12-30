@@ -5,6 +5,7 @@ that is shown to the user. What cannot be read from the mail stays empty; nothin
 """
 import email
 import email.policy
+import hashlib
 import html
 import re
 from datetime import timezone
@@ -30,7 +31,7 @@ ASKS = [  # (points, reason, pattern)
     (4, "Asks for a quotation", r"\b(send|share|provide|give|need|require|want|request(ing)?|submit)\b[^.\n]{0,60}\b(quotation|quote|estimate|rates?|pricing|prices?|price ?list|catalogu?e|brochure)\b"
                                 r"|\bquotation (required|needed|request)|\brequest for (a )?(quotation|quote|proposal)\b|\brfq\b"),
     (4, "Says it is an enquiry", r"\b(enquiry|enquiries|inquiry|inquire|enquire|buy ?leads?)\b"),
-    (3, "Has a requirement", r"\b(we|i|our (company|client|customer|factory|unit)) (are |am |is |also )?(urgently |currently )?(require|requires|need|needs|want to (buy|purchase|order)|looking (for|to (buy|purchase))|interested in|in need of)\b"
+    (3, "Has a requirement", r"\b(we|i|our (company|client|customer|factory|unit)) ?('m |'re |are |am |is )?(would |also |urgently |currently |be |actively )*(require|requires|need|needs|want to (buy|purchase|order)|looking (for|to (buy|purchase))|interested in|in need of|like to (buy|purchase|order|know (more )?about your))\b"
                              r"|\b(our|my|following|below|urgent) requirements?\b|\brequirement (of|for|is)\b"),
     (3, "Asks the price", r"\bwhat (is|are|will be|would be) (the |your )?(price|cost|rate|charges)\b|\bhow much\b|\b(price|rate|cost) (for|of) \w+|\bbest (price|rate)\b"),
     (3, "Asks for a demo or meeting about your product", r"\b(need|want|book|schedule|arrange|give|request) (us |me )?(a |the |free )*(demo|trial|sample)s?\b"),
@@ -41,11 +42,11 @@ ASKS = [  # (points, reason, pattern)
 ]
 
 NOT_LEAD = [
-    (-6, "Offers you something", r"\b(we (are|offer|provide|deliver|specialize|specialise) (a |an |the )?(leading |best |top )?[^.\n]{0,40}(services?|agency|solutions?|development)|our (services|packages)|we can (help|improve|increase|boost) (you|your))\b"
-                                 r"|\b(guest post|backlinks?|seo|search engine|first page of google|web ?design|digital marketing|lead generation services|email list|database of)\b"),
+    (-6, "Offers you something", r"\b(we (are|offer|provide|deliver|specialize|specialise) (a |an |the )?(leading |best |top )?[^.\n]{0,40}(services?|agency|solutions?|development)|our (services|packages)|we can (help|improve|increase|boost) (you|your))\b"),
+    (-6, "Offers web or marketing services", r"\b(guest post|backlinks?|seo|search engine|first page of google|web ?design|digital marketing|lead generation services|email list|database of)\b"),
     (-3, "Introduces what they sell", r"\bwe (are|manufacture|supply|export) [^.\n]{0,40}\b(manufacturers?|suppliers?|exporters?|traders?|wholesalers?)\b"),
-    (-6, "A quotation or bill sent to you", r"\b(please find|find|pls find|attached|enclosed|here is|sharing|as discussed)\b[^.\n]{0,40}\b(our|my|the|your) (\w+ )?(quotation|quote|offer|invoice|bill|proforma|statement|price ?list)\b"
-                                            r"|\b(tax invoice|payment (received|successful|due|reminder)|amount (due|debited|credited)|invoice (no|number|#))\b"),
+    (-6, "A quotation or bill sent to you", r"\b(please find|find|pls find|attached|enclosed|here is|sharing|as discussed)\b[^.\n]{0,40}\b(our|my|the|your) (\w+ )?(quotation|quote|offer|invoice|bill|proforma|statement|price ?list)\b"),
+    (-6, "A bill or payment notice", r"\b(tax invoice|payment (received|successful|due|reminder)|amount (due|debited|credited)|invoice (no|number|#))\b"),
     (-8, "A code, bank or account alert", r"\b(otp|one[- ]time password|verification code|security alert|password reset|reset your password|debited|credited|account statement|net ?banking|sign-?in attempt)\b"),
     (-6, "A job application", r"\b(resume|curriculum vitae|\bcv\b|job application|applying for|application for the (post|position)|years of experience in|notice period|interview)\b"),
     (-4, "An order or delivery update", r"\b(your order|order (confirmed|shipped|delivered)|out for delivery|tracking (id|number)|has been shipped|your booking|ticket (confirmed|booked))\b"),
@@ -53,6 +54,13 @@ NOT_LEAD = [
 ]
 ASKS = [(p, why, re.compile(rx, re.I)) for p, why, rx in ASKS]
 NOT_LEAD = [(p, why, re.compile(rx, re.I)) for p, why, rx in NOT_LEAD]
+
+# The sender says what they need. Then words like "invoice", "tracking number" or "SEO" describe the need
+# (say, billing software) and no longer count against the mail.
+OWN_NEED = re.compile(r"\b(i|we) ?('m |'re |am |are )?(also |urgently |currently |actively )*(need|require|looking for|looking to buy|want to buy|in need of)\b"
+                      r"(?! (a |an |new |more |some |good |suitable )*(job|position|vacancy|opportunit|internship|clients?|customers?|partners?|buyers?|leads?)\b)", re.I)
+ABOUT_TOPIC = {"Offers web or marketing services", "A bill or payment notice", "A code, bank or account alert",
+               "An order or delivery update", "A newsletter or offer"}
 
 # "Name: Ravi Patel" lines, as sent by website contact forms and enquiry sites
 FIELDS = {
@@ -130,6 +138,7 @@ def parse(raw):
     except (ValueError, TypeError, IndexError, OverflowError):
         when = None
     return {
+        "id": hashlib.sha1(header(msg, "Message-ID").encode("utf-8", "replace") or raw).hexdigest(),
         "name": name.strip("\"' "), "sender": sender.lower(), "reply_to": reply.lower(), "subject": header(msg, "Subject")[:300],
         "to": [a.lower() for _x, a in getaddresses([header(msg, "To"), header(msg, "Cc")])],
         "date": when, "text": own_words(body_text(msg))[:MAX_TEXT],
@@ -208,7 +217,8 @@ def find_lead(mail, own_address):
     if not form and not portal and (from_us or NO_REPLY.match(sender) or mail["bulk"]):
         return None
 
-    words = subject + "\n" + text
+    words = (subject + "\n" + text).replace("\u2019", "'")
+    need = not mail["bulk"] and OWN_NEED.search(words)
     score, reasons = 0, []
     for points, why, rx in ASKS:
         if rx.search(words):
@@ -217,6 +227,8 @@ def find_lead(mail, own_address):
     for points, why, rx in NOT_LEAD:
         if form and why in ("A newsletter or offer", "An order or delivery update"):
             continue  # footers of form and portal mails
+        if need and why in ABOUT_TOPIC:
+            continue
         if rx.search(words):
             score += points
             reasons.append(why)
@@ -252,7 +264,7 @@ def find_lead(mail, own_address):
         "email": address, "name": name if is_person(name) else "", "company": company[:140], "phones": phones,
         "city": fields.get("city", "")[:100] if form or portal else "",
         "website": domain if domain and domain not in FREEMAIL else "",
-        "subject": subject, "text": text, "date": mail["date"],
+        "id": mail["id"], "subject": subject, "text": text, "date": mail["date"],
         "source": portal or ("Website form" if form else "Direct mail"),
         "strength": "Strong" if score >= STRONG else "Possible", "reasons": reasons,
     }

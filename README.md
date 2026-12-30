@@ -124,7 +124,7 @@ The bench scheduler and the **long** queue worker must be running.
 | DocType **LeadAI Saved Search** | Every filter searched on the Finder and its companies (**LeadAI Search Result** in the sidebar) |
 | Page **Mail Leads** | Enquiries found in the user's own mail |
 | DocType **LeadAI Mail Account** | Connected mailboxes, password encrypted |
-| DocType **LeadAI Mail Lead** | Enquiries found, one row per sender |
+| DocType **LeadAI Mail Lead** | Enquiries found, one row per mail |
 | DocType **LeadAI Phone Check** | Call results from salespeople, reused by every search |
 | Single **LeadAI Settings** | Websites checked at once, browser on/off, building sizes, data.gov.in key, Lead Source |
 | Custom fields on **Lead** | Section "LeadAI": company ID, products, phone type, map, call result and more |
